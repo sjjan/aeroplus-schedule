@@ -279,7 +279,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-12 i";
+const APP_VERSION = "2026-12-12 j";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -568,14 +568,18 @@ function mapLogbook(d){
     customerId:idOrNull(d.customerid), customerName:d.customername||"",
     from:d.locationfrom||"", to:d.locationto||"", flightType:d.flighttype||"", logbookType:num(d.logbooktype),
     blockStart:bs, blockEnd:be, flightStart:fs, flightEnd:fe,
-    blockMin:minutesBetween(bs,be), flightMin:sanFlight(minutesBetween(fs,fe),minutesBetween(bs,be)),
+    blockMin:minutesBetween(bs,be), flightMin:minutesBetween(fs,fe), timesBad:badTimes(bs,be,fs,fe),
     landings:num(d.landingsstart)||0, landingsEnd:num(d.landingsend)||0,
     night:!!(+d.landinglights), nightStart:!!(+d.landinglightsstart),
     hobbsStart:num(d.hobbsstart), hobbsEnd:num(d.hobbsend), tachoStart:num(d.tachostart), tachoEnd:num(d.tachoend),
     notes:d.notes||"", notesTitle:d.notestitle||"", notesMaint:d.notesmaintenance||"", notesMaintTitle:d.notesmaintenancetitle||"",
     isReadOnly:!!(+d.isreadonly), modified:d.modificationdate||null };
 }
-function sanFlight(f,b){ return (b>0 && (f>b || f===0)) ? b : f; }
+function badTimes(bs,be,fs,fe){
+  if(!bs||!be) return false;
+  if(fs&&fs<bs) return true; if(fe&&fe>be) return true; if(fs&&fe&&fe<fs) return true;
+  return false;
+}
 function normColor(c){ if(!c) return "#2731bf"; c=String(c).trim().replace(/^#/,"");
   if(/^[0-9a-fA-F]{6}$/.test(c)||/^[0-9a-fA-F]{3}$/.test(c)) return "#"+c;
   if(/^[0-9a-fA-F]{1,5}$/.test(c)) return "#"+c.padStart(6,"0");
@@ -830,7 +834,7 @@ function renderJournal(){
   const J=[...DB.logbook].sort((a,b)=>(b.blockStart||0)-(a.blockStart||0));
   document.getElementById("logCount").textContent=J.length+" entries";
   document.getElementById("logScope").textContent=DB.lastSync?("synced "+fmtDate(new Date(DB.lastSync))):"";
-  const fMin=J.reduce((s,j)=>s+(j.flightMin||0),0), bMin=J.reduce((s,j)=>s+(j.blockMin||0),0), land=J.reduce((s,j)=>s+(j.landings||0),0);
+  const fMin=J.reduce((s,j)=>s+(j.timesBad?0:(j.flightMin||0)),0), bMin=J.reduce((s,j)=>s+(j.blockMin||0),0), land=J.reduce((s,j)=>s+(j.landings||0),0);
   document.getElementById("stFlight").textContent=hhmm(fMin);
   document.getElementById("stBlock").textContent=hhmm(bMin);
   document.getElementById("stLand").textContent=land;
@@ -841,8 +845,8 @@ function logRow(j){
   return `<div class="row" onclick="viewFlight('${j.entryId}')">
     <div class="bar" style="background:${j.planeColor}"></div>
     <div class="meta">
-      <div class="t1">${esc(j.from||'—')} → ${esc(j.to||'—')} · ${esc(j.planeName)}${j.night?'<span class="badge ro">night</span>':''}${j._unsynced?'<span class="badge un">unsynced</span>':''}${j._refused?'<span class="badge un">not accepted</span>':''}</div>
-      <div class="t2">${j.blockStart?fmtDay(j.blockStart):''} · ${hhmm(j.flightMin)} flt · ${j.landings} ldg${j.flightType?' · '+esc(j.flightType):''}</div>
+      <div class="t1">${esc(j.from||'—')} → ${esc(j.to||'—')} · ${esc(j.planeName)}${j.night?'<span class="badge ro">night</span>':''}${j._unsynced?'<span class="badge un">unsynced</span>':''}${j._refused?'<span class="badge un">not accepted</span>':''}${j.timesBad?'<span class="badge bk">check times</span>':''}</div>
+      <div class="t2">${j.blockStart?fmtDay(j.blockStart):''} · ${j.timesBad?'?':hhmm(j.flightMin)} flt · ${j.landings} ldg${j.flightType?' · '+esc(j.flightType):''}</div>
     </div>
     <div class="rt">${hhmm(j.blockMin)}<br><span style="font-size:10px">block</span></div>
   </div>`;
@@ -853,6 +857,7 @@ function viewFlight(id){
     <div class="kv"><span class="k">Pilot</span><span class="v">${esc(j.pilotName||'—')}</span></div>
     ${j.instructorName?`<div class="kv"><span class="k">Instructor</span><span class="v">${esc(j.instructorName)}</span></div>`:''}
     ${j.customerName?`<div class="kv"><span class="k">Customer</span><span class="v">${esc(j.customerName)}</span></div>`:''}
+    ${j.timesBad?'<div class="banner warn" style="margin-top:6px">The times of this flight don\'t add up (take-off or landing falls outside the block times). Tap Edit to correct them.</div>':''}
     <div class="kv"><span class="k">Flight time</span><span class="v">${hhmm(j.flightMin)}</span></div>
     <div class="kv"><span class="k">Block time</span><span class="v">${hhmm(j.blockMin)}</span></div>
     <div class="kv"><span class="k">Landings</span><span class="v">${j.landings}${j.night?' (night)':''}</span></div>
@@ -931,8 +936,11 @@ function openFlight(editId, fromResId){
 }
 function flightTimes(){
   const g=id=>document.getElementById(id).value, dt=g("j_date");
-  const bs=joinDT(dt,g("j_bs")), be=joinDT(dt,g("j_be"),bs);
-  const fs=joinDT(dt,g("j_fs"),bs), fe=joinDT(dt,g("j_fe"),fs||bs);
+  const day=864e5, bs=joinDT(dt,g("j_bs")); let be=joinDT(dt,g("j_be"));
+  if(bs&&be&&be<bs) be=new Date(be.getTime()+day);           // on blocks after midnight
+  const night=bs&&be&&be.getDate()!==bs.getDate();
+  const fix=v=>{ let d=joinDT(dt,v); if(d&&night&&d<bs) d=new Date(d.getTime()+day); return d; };
+  const fs=fix(g("j_fs")), fe=fix(g("j_fe"));
   return {bs,be,fs,fe};
 }
 /* Taxi time between off-blocks and take-off, and between landing and on-blocks.
@@ -1018,7 +1026,7 @@ async function saveFlight(editId){
     pilotId, pilotName:pilot?pilot.name:"", instructorId:instId?+instId:null, instructorName:inst?inst.name:"",
     customerId:custId?+custId:null, customerName:cust?cust.name:"", from:params.locationfrom, to:params.locationto,
     flightType:params.flighttype, logbookType:g("j_lt")?+g("j_lt"):null, blockStart:bs, blockEnd:be, flightStart:fs||bs, flightEnd:fe||be,
-    blockMin:minutesBetween(bs,be), flightMin:minutesBetween(fs||bs,fe||be), landings:+g("j_land")||0, landingsEnd:0,
+    blockMin:minutesBetween(bs,be), flightMin:minutesBetween(fs||bs,fe||be), timesBad:false, landings:+g("j_land")||0, landingsEnd:0,
     night, hobbsStart:num(g("j_hs")), hobbsEnd:num(g("j_he")), tachoStart:num(g("j_ts")), tachoEnd:num(g("j_te")),
     notes:params.notes, notesMaint:params.notesmaintenance, isReadOnly:false };
   const btn=document.getElementById("j_save"); btn.disabled=true; btn.innerHTML='<span class="spin"></span>';
