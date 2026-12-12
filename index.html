@@ -241,6 +241,10 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
         <div id="acctInfo"></div>
       </div>
       <div class="card">
+        <h2>Logbook</h2>
+        <div id="logSet"></div>
+      </div>
+      <div class="card">
         <h2>Sync</h2>
         <div id="syncInfo"></div>
         <button class="btn sec" style="margin-top:10px" onclick="syncNow()">Sync now</button>
@@ -275,7 +279,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-12 h";
+const APP_VERSION = "2026-12-12 i";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -460,7 +464,10 @@ function parseUser(r,u,p){
   return { username:u,
     firstName:r.firstname||"", lastName:r.lastname||"", userId:+r.userid||0,
     isAdmin:!!(+r.isadmin), isPilot:!!(+r.ispilot), isInstructor:!!(+r.isinstructor), isEngineer:!!(+r.isengineer), isAccountant:!!(+r.isaccountant),
-    taxiMinutes:+r.taximinutes||0, flightTypes:ft, logbookTypes:lt };
+    taxiMinutes:+r.taximinutes||0,
+    landingMinutes:(r.landingtoonblockminutes!=null&&r.landingtoonblockminutes!=='')?+r.landingtoonblockminutes:null,
+    roundMinutes:(r.roundminutes!=null&&r.roundminutes!=='')?+r.roundminutes:null,
+    flightTypes:ft, logbookTypes:lt };
 }
 function showErr(m){ const e=document.getElementById("loginErr"); e.textContent=m; e.classList.add("on"); }
 function friendlyErr(e){
@@ -870,7 +877,7 @@ function openFlight(editId, fromResId){
   const instSel=j?j.instructorId:(res?res.instructorId:null);
   const day=j?j.blockStart:(res?res.start:new Date());
   let bs=j?j.blockStart:null, be=j?j.blockEnd:null, fs=j?j.flightStart:null, fe=j?j.flightEnd:null;
-  if(!j && res){ bs=res.start; be=res.end; const t=taxiFor(bs,be); fs=addMin(bs,t); fe=addMin(be,-t); }
+  if(!j && res){ bs=res.start; be=res.end; fs=roundD(addMin(bs,clampTaxi(taxiOut(),bs,be))); fe=roundD(addMin(be,-clampTaxi(taxiIn(),bs,be))); }
   const fromAp=j?j.from:(plane0.airport||""), toAp=j?j.to:(plane0.airport||"");
   const hs=j?j.hobbsStart:(plane0.hobbsAvail&&plane0.hobbs!=null?plane0.hobbs:null);
   const ts=j?j.tachoStart:(plane0.tachoAvail&&plane0.tacho!=null?plane0.tacho:null);
@@ -931,29 +938,34 @@ function flightTimes(){
 /* Taxi time between off-blocks and take-off, and between landing and on-blocks.
    Comes from the AeroPlus admin setting (taximinutes); 10 min if not set.
    Never more than a quarter of the block time, so short flights stay sensible. */
-function taxiFor(bs,be){
-  const t=(DB.user&&DB.user.taxiMinutes)||10;
-  if(bs&&be){ const b=minutesBetween(bs,be); return Math.max(0,Math.min(t,Math.floor(b/4))); }
-  return t;
-}
+function taxiOut(){ return (DB.user&&DB.user.taxiMinutes)||10; }
+function taxiIn(){ const u=DB.user||{}; return u.landingMinutes!=null?u.landingMinutes:taxiOut(); }
+function roundStep(){ const u=DB.user||{}; if(u.roundMinutes) return u.roundMinutes; return (DB.prefs&&DB.prefs.round5)?5:1; }
+function roundD(d){ const st=roundStep(); if(!d||st<=1) return d; const m=Math.round((d.getHours()*60+d.getMinutes())/st)*st; const r=new Date(d); r.setHours(0,0,0,0); return new Date(r.getTime()+m*60000); }
+function clampTaxi(t,bs,be){ if(bs&&be){ const b=minutesBetween(bs,be); return Math.max(0,Math.min(t,Math.floor(b/4))); } return t; }
+function taxiFor(bs,be){ return clampTaxi(taxiOut(),bs,be); }
 function addMin(d,m){ return d?new Date(d.getTime()+m*60000):null; }
 /* A computed time is only replaced while the pilot hasn't typed over it. */
 function setAuto(id, d){
-  const el=document.getElementById(id); if(!el) return;
+  const el=document.getElementById(id); if(!el) return; d=roundD(d);
   if(!el.value || el.value===el.dataset.auto){ el.value=inputTime(d); el.dataset.auto=el.value; }
 }
+function roundField(id){ const el=document.getElementById(id); if(!el||!el.value||roundStep()<=1) return;
+  const [h,m]=el.value.split(":").map(Number); const d=roundD(new Date(2000,0,1,h,m)); el.value=inputTime(d); }
 function blockChanged(which){
-  const {bs,be}=flightTimes(); const t=taxiFor(bs,be);
-  if(bs) setAuto("j_fs", addMin(bs,t));
-  if(be) setAuto("j_fe", addMin(be,-t));
+  roundField(which==="on"?"j_be":"j_bs");
+  const {bs,be}=flightTimes();
+  if(bs) setAuto("j_fs", addMin(bs,clampTaxi(taxiOut(),bs,be)));
+  if(be) setAuto("j_fe", addMin(be,-clampTaxi(taxiIn(),bs,be)));
   flightCalc();
 }
 function airChanged(which){
+  roundField("j_"+which);
   const el=document.getElementById("j_"+which); el.dataset.auto="";
-  const {fs,fe}=flightTimes(); const t=taxiFor(null,null);
+  const {fs,fe}=flightTimes();
   const bsEl=document.getElementById("j_bs"), beEl=document.getElementById("j_be");
-  if(which==="fs" && fs && !bsEl.value){ bsEl.value=inputTime(addMin(fs,-t)); }
-  if(which==="fe" && fe && !beEl.value){ beEl.value=inputTime(addMin(fe,t)); }
+  if(which==="fs" && fs && !bsEl.value){ bsEl.value=inputTime(roundD(addMin(fs,-taxiOut()))); }
+  if(which==="fe" && fe && !beEl.value){ beEl.value=inputTime(roundD(addMin(fe,taxiIn()))); }
   flightCalc();
 }
 function flightCheck(){
@@ -1055,7 +1067,15 @@ function renderFleet(){
 }
 
 /* ---------- Settings ---------- */
+function toggleRound(){ DB.prefs=DB.prefs||{}; DB.prefs.round5=!DB.prefs.round5; save(); renderSettings(); }
 function renderSettings(){
+  { const u=DB.user||{}, el=document.getElementById("logSet"); if(el){
+    const fixed=u.roundMinutes!=null;
+    el.innerHTML=`<div class="kv"><span class="k">Off blocks → take-off</span><span class="v">${taxiOut()} min</span></div>
+      <div class="kv"><span class="k">Landing → on blocks</span><span class="v">${taxiIn()} min</span></div>
+      ${fixed?`<div class="kv"><span class="k">Round times</span><span class="v">${u.roundMinutes>1?"to "+u.roundMinutes+" minutes":"to the minute"} (club setting)</span></div>`
+             :`<div class="toggle"><span>Round times to 5 minutes</span><button class="sw ${DB.prefs&&DB.prefs.round5?'on':''}" onclick="toggleRound()"></button></div>`}
+      <small class="hint">Take-off and landing are filled in from the block times. Times you type yourself are kept.</small>`; } }
   const u=DB.user||{};
   const roles=[u.isAdmin&&"Admin",u.isPilot&&"Pilot",u.isInstructor&&"Instructor",u.isEngineer&&"Engineer",u.isAccountant&&"Accountant"].filter(Boolean).join(", ")||"—";
   document.getElementById("acctInfo").innerHTML=`
