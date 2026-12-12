@@ -275,7 +275,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-12 g";
+const APP_VERSION = "2026-12-12 h";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -351,7 +351,7 @@ function inputTime(d){ return d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` 
 function joinDT(dateStr, timeStr, after){
   if(!dateStr||!timeStr) return null;
   const [y,m,d]=dateStr.split("-").map(Number), [h,mi]=timeStr.split(":").map(Number);
-  let r=new Date(y,m-1,d,h,mi); if(after && r<after) r=new Date(r.getTime()+864e5); return r;
+  let r=new Date(y,m-1,d,h,mi); if(after && after-r>6*36e5) r=new Date(r.getTime()+864e5); return r;
 }
 function esc(s){ return (s==null?"":String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 function b64(s){ try{ return btoa(unescape(encodeURIComponent(s))); }catch(e){ return btoa(s); } }
@@ -869,7 +869,8 @@ function openFlight(editId, fromResId){
   const pilotId=j?j.pilotId:(res?res.pilotId:(DB.user.userId||DB.pilots[0]?.pilotId));
   const instSel=j?j.instructorId:(res?res.instructorId:null);
   const day=j?j.blockStart:(res?res.start:new Date());
-  const bs=j?j.blockStart:null, be=j?j.blockEnd:null, fs=j?j.flightStart:null, fe=j?j.flightEnd:null;
+  let bs=j?j.blockStart:null, be=j?j.blockEnd:null, fs=j?j.flightStart:null, fe=j?j.flightEnd:null;
+  if(!j && res){ bs=res.start; be=res.end; const t=taxiFor(bs,be); fs=addMin(bs,t); fe=addMin(be,-t); }
   const fromAp=j?j.from:(plane0.airport||""), toAp=j?j.to:(plane0.airport||"");
   const hs=j?j.hobbsStart:(plane0.hobbsAvail&&plane0.hobbs!=null?plane0.hobbs:null);
   const ts=j?j.tachoStart:(plane0.tachoAvail&&plane0.tacho!=null?plane0.tacho:null);
@@ -889,12 +890,12 @@ function openFlight(editId, fromResId){
     </div>
     <div class="fld"><label>Date</label><input type="date" id="j_date" value="${inputDate(day)}" onchange="flightCalc()"></div>
     <div class="frow">
-      <div class="fld"><label>Block off</label><input type="time" id="j_bs" value="${inputTime(bs)}" onchange="syncFlightTimes()"></div>
-      <div class="fld"><label>Block on</label><input type="time" id="j_be" value="${inputTime(be)}" onchange="syncFlightTimes()"></div>
+      <div class="fld"><label>Block off</label><input type="time" id="j_bs" value="${inputTime(bs)}" onchange="blockChanged('off')"></div>
+      <div class="fld"><label>Block on</label><input type="time" id="j_be" value="${inputTime(be)}" onchange="blockChanged('on')"></div>
     </div>
     <div class="frow">
-      <div class="fld"><label>Airborne</label><input type="time" id="j_fs" value="${inputTime(fs)}" onchange="flightCalc()"></div>
-      <div class="fld"><label>Landing</label><input type="time" id="j_fe" value="${inputTime(fe)}" onchange="flightCalc()"></div>
+      <div class="fld"><label>Airborne</label><input type="time" id="j_fs" value="${inputTime(fs)}" data-auto="${!j&&res?inputTime(fs):''}" onchange="airChanged('fs')"></div>
+      <div class="fld"><label>Landing</label><input type="time" id="j_fe" value="${inputTime(fe)}" data-auto="${!j&&res?inputTime(fe):''}" onchange="airChanged('fe')"></div>
     </div>
     <div class="calc" id="j_calc"></div>
     <div class="fld"><label>Pilot</label><select id="j_pilot">${pilotOpts}</select></div>
@@ -927,20 +928,52 @@ function flightTimes(){
   const fs=joinDT(dt,g("j_fs"),bs), fe=joinDT(dt,g("j_fe"),fs||bs);
   return {bs,be,fs,fe};
 }
+/* Taxi time between off-blocks and take-off, and between landing and on-blocks.
+   Comes from the AeroPlus admin setting (taximinutes); 10 min if not set.
+   Never more than a quarter of the block time, so short flights stay sensible. */
+function taxiFor(bs,be){
+  const t=(DB.user&&DB.user.taxiMinutes)||10;
+  if(bs&&be){ const b=minutesBetween(bs,be); return Math.max(0,Math.min(t,Math.floor(b/4))); }
+  return t;
+}
+function addMin(d,m){ return d?new Date(d.getTime()+m*60000):null; }
+/* A computed time is only replaced while the pilot hasn't typed over it. */
+function setAuto(id, d){
+  const el=document.getElementById(id); if(!el) return;
+  if(!el.value || el.value===el.dataset.auto){ el.value=inputTime(d); el.dataset.auto=el.value; }
+}
+function blockChanged(which){
+  const {bs,be}=flightTimes(); const t=taxiFor(bs,be);
+  if(bs) setAuto("j_fs", addMin(bs,t));
+  if(be) setAuto("j_fe", addMin(be,-t));
+  flightCalc();
+}
+function airChanged(which){
+  const el=document.getElementById("j_"+which); el.dataset.auto="";
+  const {fs,fe}=flightTimes(); const t=taxiFor(null,null);
+  const bsEl=document.getElementById("j_bs"), beEl=document.getElementById("j_be");
+  if(which==="fs" && fs && !bsEl.value){ bsEl.value=inputTime(addMin(fs,-t)); }
+  if(which==="fe" && fe && !beEl.value){ beEl.value=inputTime(addMin(fe,t)); }
+  flightCalc();
+}
+function flightCheck(){
+  const {bs,be,fs,fe}=flightTimes(), w=[];
+  if(bs&&be&&be<=bs) w.push("block on must be after block off");
+  if(bs&&fs&&fs<bs) w.push("take-off is before block off");
+  if(be&&fe&&fe>be) w.push("landing is after block on");
+  if(fs&&fe&&fe<=fs) w.push("landing must be after take-off");
+  if(bs&&be&&fs&&fe&&minutesBetween(fs,fe)>minutesBetween(bs,be)) w.push("flight time is longer than block time");
+  return w;
+}
 function flightCalc(){
   const el=document.getElementById("j_calc"); if(!el) return;
   const {bs,be,fs,fe}=flightTimes();
   const b=bs&&be?minutesBetween(bs,be):null, f=fs&&fe?minutesBetween(fs,fe):null;
   let t=[]; if(b!=null) t.push("Block "+hhmm(b)); if(f!=null) t.push("Flight "+hhmm(f));
-  if(b!=null&&f!=null&&f>b) t.push("⚠ flight time is longer than block time");
-  el.textContent=t.join(" · ");
+  const w=flightCheck(); if(w.length) t.push("⚠ "+w[0]);
+  el.textContent=t.join(" · "); el.style.color=w.length?"var(--warn)":"";
 }
-function syncFlightTimes(){
-  const fs=document.getElementById("j_fs"), fe=document.getElementById("j_fe");
-  if(fs&&!fs.value) fs.value=document.getElementById("j_bs").value;
-  if(fe&&!fe.value) fe.value=document.getElementById("j_be").value;
-  flightCalc();
-}
+function syncFlightTimes(){ blockChanged(); }
 function planeChanged(){
   const p=DB.planes.find(x=>x.planeId===+document.getElementById("j_plane").value); if(!p) return;
   const f=document.getElementById("j_from"), t=document.getElementById("j_to");
@@ -957,7 +990,7 @@ async function saveFlight(editId){
   const custId=g("j_cust"); const cust=DB.customers.find(c=>c.customerId==custId);
   const {bs,be,fs,fe}=flightTimes();
   if(!bs||!be){ toast("Enter block off and block on times"); return; }
-  if(fs&&fe&&minutesBetween(fs,fe)>minutesBetween(bs,be)){ toast("Flight time can't be longer than block time"); return; }
+  { const w=flightCheck(); if(w.length){ toast("Check the times: "+w[0]); return; } }
   const night=document.getElementById("j_night").classList.contains("on");
   const params={ planeid:String(pid), pilotid:String(pilotId), instructorid:instId?String(instId):"",
     customerid:custId?String(custId):"", customername:cust?cust.name:"",
