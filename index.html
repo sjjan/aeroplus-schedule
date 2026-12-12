@@ -281,7 +281,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-13 a";
+const APP_VERSION = "2026-12-13 b";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -964,8 +964,8 @@ function openFlight(editId, fromResId){
     <div class="form-err" id="j_err"></div>
     <div class="frow"><button class="btn sec" onclick="closeSheet()">Cancel</button>
     <button class="btn" id="j_save" onclick="saveFlight(${editId!=null?`'${editId}'`:'null'})">${j&&!j._draft?"Save changes":"Add to logbook"}</button></div>
-    ${(!j||j._draft)?`<button class="btn sec" style="margin-top:10px" onclick="saveFlight(${editId!=null?`'${editId}'`:'null'},true)">Save as incomplete — finish later</button>`:''}
-    ${j&&j._draft?`<button class="btn ghost" style="margin-top:10px" onclick="discardDraft('${j.entryId}')">Delete this incomplete flight</button>`:''}`);
+    ${j&&j.isReadOnly?'':`<button class="btn sec" style="margin-top:10px" onclick="saveFlight(${editId!=null?`'${editId}'`:'null'},true)">Save as incomplete — finish later</button>`}
+    ${j&&j._draft?`<button class="btn ghost" style="margin-top:10px" onclick="discardDraft('${j.entryId}')">${String(j.entryId).startsWith("tmp_")?"Delete this incomplete flight":"Discard my changes"}</button>`:''}`);
   flightCalc(); showMeters();
 }
 function showMeters(){
@@ -1141,13 +1141,17 @@ function saveDraft(editId, t){
     hobbsStart:num(g("j_hs")), hobbsEnd:num(g("j_he")), tachoStart:num(g("j_ts")), tachoEnd:num(g("j_te")),
     notes:g("j_notes").trim(), notesMaint:g("j_maint").trim(), isReadOnly:false };
   const i=DB.logbook.findIndex(x=>String(x.entryId)===String(d.entryId));
+  DB.queue=DB.queue.filter(q=>String(q.localId)!==String(d.entryId));   // a pending send of this flight is replaced by the draft
   if(i>=0) DB.logbook[i]=d; else DB.logbook.push(d);
   save(); closeSheet(); renderJournal(); go('log');
   toast("Saved as incomplete — finish it later");
 }
 async function discardDraft(id){
-  if(!(await ask("Delete incomplete flight?","It is only stored on this phone and will be removed.","Delete"))) return;
-  DB.logbook=DB.logbook.filter(x=>String(x.entryId)!==String(id)); save(); renderJournal(); toast("Deleted");
+  const local=String(id).startsWith("tmp_");
+  if(!(await ask(local?"Delete incomplete flight?":"Discard your changes?",
+    local?"It is only stored on this phone and will be removed.":"The flight goes back to how it is in AeroPlus.", local?"Delete":"Discard"))) return;
+  DB.logbook=DB.logbook.filter(x=>String(x.entryId)!==String(id)); save(); renderJournal();
+  toast(local?"Deleted":"Changes discarded"); if(!local) syncNow(true);
 }
 function discardLocal(id){
   DB.logbook=DB.logbook.filter(x=>String(x.entryId)!==String(id));
