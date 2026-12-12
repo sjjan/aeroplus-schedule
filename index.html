@@ -281,7 +281,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-12 l";
+const APP_VERSION = "2026-12-13 a";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -543,7 +543,7 @@ async function loadLogbook(){
       API.records(r).forEach(d=>all.push(mapLogbook(d)));
     }catch(e){ if(isNetErr(e)) throw e; LAST_ERR=`Logbook for ${pl.name} could not be loaded: ${e.message}. Showing the last known entries — try Sync now.`; DB.logbook.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); }
   }
-  const local = DB.logbook.filter(x=>x._unsynced||x._refused);
+  const local = DB.logbook.filter(x=>x._unsynced||x._refused||x._draft);
   const ids = new Set(local.map(x=>String(x.entryId)));
   DB.logbook = all.filter(a=>!ids.has(String(a.entryId))).concat(local);
 }
@@ -843,19 +843,30 @@ async function deleteReservation(id){
 /* ---------- Logbook ---------- */
 function renderJournal(){
   const list=document.getElementById("journalList");
-  const J=[...DB.logbook].sort((a,b)=>(b.blockStart||0)-(a.blockStart||0));
+  const when=x=>x.blockStart||x.date||0;
+  const J=[...DB.logbook].sort((a,b)=>(!!b._draft-!!a._draft)||(new Date(when(b))-new Date(when(a))));
+  const done=J.filter(x=>!x._draft), drafts=J.length-done.length;
   document.getElementById("logCount").textContent=J.length+(J.length===1?" entry":" entries");
   document.getElementById("logScope").textContent=DB.lastSync?("synced "+fmtDate(new Date(DB.lastSync))):"";
-  const est=J.filter(j=>j.timesBad).length;
-  const fMin=J.reduce((s,j)=>s+flightOf(j),0), bMin=J.reduce((s,j)=>s+(j.blockMin||0),0), land=J.reduce((s,j)=>s+(j.landings||0),0);
+  const est=done.filter(j=>j.timesBad).length;
+  const fMin=done.reduce((s,j)=>s+flightOf(j),0), bMin=done.reduce((s,j)=>s+(j.blockMin||0),0), land=done.reduce((s,j)=>s+(j.landings||0),0);
   document.getElementById("stFlight").textContent=(est?"≈ ":"")+hhmm(fMin);
-  document.getElementById("logScope").textContent=est?(est+" estimated — check times"):(DB.lastSync?("synced "+fmtDate(new Date(DB.lastSync))):"");
+  document.getElementById("logScope").textContent=drafts?(drafts+" incomplete — not counted"):est?(est+" estimated — check times"):(DB.lastSync?("synced "+fmtDate(new Date(DB.lastSync))):"");
   document.getElementById("stBlock").textContent=hhmm(bMin);
   document.getElementById("stLand").textContent=land;
   list.innerHTML = J.length ? J.map(logRow).join("")
     : '<div class="empty-state"><div class="big"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M9 8h7M9 12h5"/></svg></div>No flights logged yet.</div>';
 }
 function logRow(j){
+  if(j._draft){ const d=j.blockStart||(j.date?new Date(j.date):null);
+    return `<div class="row" onclick="openFlight('${j.entryId}')">
+    <div class="bar" style="background:${j.planeColor}"></div>
+    <div class="meta">
+      <div class="t1">${esc(j.from||'—')} → ${esc(j.to||'—')} · ${esc(j.planeName)}<span class="badge bk">incomplete</span></div>
+      <div class="t2">${d?fmtDay(d)+' · ':''}missing: ${esc((j.missing||[]).join(", ")||"details")}</div>
+    </div>
+    <div class="rt">${j.blockMin?hhmm(j.blockMin)+'<br><span style="font-size:10px">block</span>':'Finish ›'}</div>
+  </div>`; }
   return `<div class="row" onclick="viewFlight('${j.entryId}')">
     <div class="bar" style="background:${j.planeColor}"></div>
     <div class="meta">
@@ -896,7 +907,7 @@ function openFlight(editId, fromResId){
   const plane0=DB.planes.find(p=>p.planeId===pid)||{};
   const pilotId=j?j.pilotId:(res?res.pilotId:(DB.user.userId||DB.pilots[0]?.pilotId));
   const instSel=j?j.instructorId:(res?res.instructorId:null);
-  const day=j?j.blockStart:(res?res.start:new Date());
+  const day=j?(j.blockStart||(j.date?new Date(j.date):new Date())):(res?res.start:new Date());
   let bs=j?j.blockStart:null, be=j?j.blockEnd:null, fs=j?j.flightStart:null, fe=j?j.flightEnd:null;
   if(!j && res){ bs=res.start; be=res.end; fs=roundD(addMin(bs,clampTaxi(taxiOut(),bs,be))); fe=roundD(addMin(be,-clampTaxi(taxiIn(),bs,be))); }
   const fromAp=j?j.from:(plane0.airport||""), toAp=j?j.to:(plane0.airport||"");
@@ -909,7 +920,8 @@ function openFlight(editId, fromResId){
   const ftList=DB.flightTypes.length?DB.flightTypes:[{value:"VFR",name:"VFR"},{value:"IFR",name:"IFR"}];
   const ftOpts=ftList.map(t=>`<option value="${esc(t.value)}" ${j&&j.flightType===t.value?"selected":(!j&&t.value==="VFR"?"selected":"")}>${esc(t.name)}</option>`).join("");
   const ltOpts=DB.logbookTypes.length?('<option value="">—</option>'+DB.logbookTypes.map(t=>`<option value="${esc(t.value)}" ${j&&j.logbookType==t.value?"selected":""}>${esc(t.name)}</option>`).join("")):"";
-  sheet(`<h3>${j?"Edit":"Log"} flight</h3>
+  sheet(`<h3>${j&&!j._draft?"Edit":"Log"} flight</h3>
+    ${j&&j._draft?`<div class="banner warn">Incomplete — still missing: ${esc((j.missing||[]).join(", ")||"details")}. Only stored on this phone until you complete it.</div>`:''}
     ${res?`<div class="banner info">From reservation: ${esc(res.planeName)} · ${fmtDay(res.start)} ${timeStr(res.start)}–${timeStr(res.end)}</div>`:''}
     <div class="fld"><label>Aircraft</label><select id="j_plane" onchange="planeChanged()">${planeOpts}</select></div>
     <div class="frow">
@@ -951,7 +963,9 @@ function openFlight(editId, fromResId){
     <div class="fld"><label>Remarks</label><textarea id="j_notes" placeholder="Conditions, maneuvers, debrief…">${esc(j?j.notes:'')}</textarea></div>
     <div class="form-err" id="j_err"></div>
     <div class="frow"><button class="btn sec" onclick="closeSheet()">Cancel</button>
-    <button class="btn" id="j_save" onclick="saveFlight(${editId!=null?`'${editId}'`:'null'})">${j?"Save changes":"Add to logbook"}</button></div>`);
+    <button class="btn" id="j_save" onclick="saveFlight(${editId!=null?`'${editId}'`:'null'})">${j&&!j._draft?"Save changes":"Add to logbook"}</button></div>
+    ${(!j||j._draft)?`<button class="btn sec" style="margin-top:10px" onclick="saveFlight(${editId!=null?`'${editId}'`:'null'},true)">Save as incomplete — finish later</button>`:''}
+    ${j&&j._draft?`<button class="btn ghost" style="margin-top:10px" onclick="discardDraft('${j.entryId}')">Delete this incomplete flight</button>`:''}`);
   flightCalc(); showMeters();
 }
 function showMeters(){
@@ -1041,8 +1055,9 @@ function planeChanged(){
   if(hs&&p.hobbsAvail&&p.hobbs!=null) hs.value=p.hobbs;
   if(ts&&p.tachoAvail&&p.tacho!=null) ts.value=p.tacho;
 }
-async function saveFlight(editId){
+async function saveFlight(editId, asDraft){
   if(editId!=null){ const rec=DB.logbook.find(x=>String(x.entryId)===String(editId)); if(rec) editId=rec.entryId; }
+  const newOnServer = editId==null || String(editId).startsWith("tmp_");
   formErr("j_err","");
   const g=id=>{const el=document.getElementById(id);return el?el.value:"";};
   const pid=+g("j_plane"); const plane=DB.planes.find(p=>p.planeId===pid);
@@ -1050,6 +1065,7 @@ async function saveFlight(editId){
   const instId=g("j_inst"); const inst=DB.instructors.find(i=>i.instructorId==instId);
   const custId=g("j_cust"); const cust=DB.customers.find(c=>c.customerId==custId);
   const {bs,be,fs,fe}=flightTimes();
+  if(asDraft) return saveDraft(editId, {bs,be,fs,fe});
   if(!bs||!be){ formErr("j_err","Enter the block off and block on times."); return; }
   { const w=flightCheck(); if(w.length){ formErr("j_err","Check the times: "+w[0]+"."); return; } }
   { const m=meterCheck(); if(m){ formErr("j_err",m); return; } }
@@ -1074,23 +1090,64 @@ async function saveFlight(editId){
   const btn=document.getElementById("j_save"); btn.disabled=true; btn.innerHTML='<span class="spin"></span>';
   try{
     if(!ONLINE) throw new Error("offline");
-    if(editId!=null){ const r=await API.call("logbookEdit",Object.assign({logbookid:String(editId)},params));
+    if(!newOnServer){ const r=await API.call("logbookEdit",Object.assign({logbookid:String(editId)},params));
       if(r&&r.message&&r.message!=="OK") throw new Error(r.message);
       const i=DB.logbook.findIndex(x=>String(x.entryId)===String(editId)); if(i>=0) DB.logbook[i]=local;
     } else { const r=await API.call("logbookAdd",params);
       if(r&&r.message) throw new Error(r.message);
+      if(editId!=null) DB.logbook=DB.logbook.filter(x=>String(x.entryId)!==String(editId));
       local.entryId=+r.logbookid; DB.logbook.push(local);
     }
     save(); closeSheet(); renderJournal(); toast(editId!=null?"Entry updated":"Flight logged");
   }catch(err){
     if(err.message!=="offline" && !isNetErr(err)){ formErr("j_err","AeroPlus did not accept this: "+err.message); return; }
     local._unsynced=true;
-    if(editId!=null){ const i=DB.logbook.findIndex(x=>String(x.entryId)===String(editId)); if(i>=0) DB.logbook[i]=local;
+    if(!newOnServer){ const i=DB.logbook.findIndex(x=>String(x.entryId)===String(editId)); if(i>=0) DB.logbook[i]=local;
       enqueue({kind:"logEdit",endpoint:"logbookEdit",params:Object.assign({logbookid:String(editId)},params),localId:editId});
-    } else { DB.logbook.push(local); enqueue({kind:"logAdd",endpoint:"logbookAdd",params,localId:local.entryId}); }
+    } else {
+      if(editId!=null){ DB.logbook=DB.logbook.filter(x=>String(x.entryId)!==String(editId)); DB.queue=DB.queue.filter(q=>String(q.localId)!==String(editId)); }
+      DB.logbook.push(local); enqueue({kind:"logAdd",endpoint:"logbookAdd",params,localId:local.entryId}); }
     save(); closeSheet(); renderJournal();
     toast("Saved on this phone — will sync when online");
   }finally{ if(btn){ btn.disabled=false; btn.textContent=editId!=null?"Save changes":"Add to logbook"; } }
+}
+/* Incomplete flights: kept on this phone only, never sent until completed. */
+function draftMissing(t){
+  const m=[], g=id=>{const el=document.getElementById(id);return el?el.value:"";};
+  if(!g("j_from")||!g("j_to")) m.push("airfields");
+  if(!t.bs||!t.be) m.push("block times");
+  if(!t.fs||!t.fe) m.push("take-off/landing");
+  const p=DB.planes.find(x=>x.planeId===+g("j_plane"))||{};
+  if(p.hobbsAvail&&(!g("j_hs")||!g("j_he"))) m.push("Hobbs");
+  if(p.tachoAvail&&(!g("j_ts")||!g("j_te"))) m.push("tacho");
+  if(!t.bs||!t.be||flightCheck().length) { if(t.bs&&t.be) m.push("times to check"); }
+  return m;
+}
+function saveDraft(editId, t){
+  const g=id=>{const el=document.getElementById(id);return el?el.value:"";};
+  const pid=+g("j_plane"), plane=DB.planes.find(p=>p.planeId===pid)||{};
+  const pilotId=+g("j_pilot"), pilot=DB.pilots.find(p=>p.pilotId===pilotId)||{};
+  const instId=g("j_inst"), inst=DB.instructors.find(i=>i.instructorId==instId);
+  const custId=g("j_cust"), cust=DB.customers.find(c=>c.customerId==custId);
+  const day=t.bs||joinDT(g("j_date"),"12:00");
+  const d={ entryId: editId!=null?editId:uid(), _draft:true, missing:draftMissing(t),
+    planeId:pid, planeName:plane.name||"", planeColor:plane.color||"#2731bf",
+    pilotId, pilotName:pilot.name||"", instructorId:instId?+instId:null, instructorName:inst?inst.name:"",
+    customerId:custId?+custId:null, customerName:cust?cust.name:"",
+    from:g("j_from").trim().toUpperCase(), to:g("j_to").trim().toUpperCase(), flightType:g("j_ft")||"VFR",
+    logbookType:g("j_lt")?+g("j_lt"):null, date:day, blockStart:t.bs, blockEnd:t.be, flightStart:t.fs, flightEnd:t.fe,
+    blockMin:minutesBetween(t.bs,t.be), flightMin:minutesBetween(t.fs,t.fe), landings:+g("j_land")||0, landingsEnd:0,
+    night:document.getElementById("j_night").classList.contains("on"),
+    hobbsStart:num(g("j_hs")), hobbsEnd:num(g("j_he")), tachoStart:num(g("j_ts")), tachoEnd:num(g("j_te")),
+    notes:g("j_notes").trim(), notesMaint:g("j_maint").trim(), isReadOnly:false };
+  const i=DB.logbook.findIndex(x=>String(x.entryId)===String(d.entryId));
+  if(i>=0) DB.logbook[i]=d; else DB.logbook.push(d);
+  save(); closeSheet(); renderJournal(); go('log');
+  toast("Saved as incomplete — finish it later");
+}
+async function discardDraft(id){
+  if(!(await ask("Delete incomplete flight?","It is only stored on this phone and will be removed.","Delete"))) return;
+  DB.logbook=DB.logbook.filter(x=>String(x.entryId)!==String(id)); save(); renderJournal(); toast("Deleted");
 }
 function discardLocal(id){
   DB.logbook=DB.logbook.filter(x=>String(x.entryId)!==String(id));
