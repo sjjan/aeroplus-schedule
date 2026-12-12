@@ -40,7 +40,7 @@ body{background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,'SF Pro T
 .brandbar{position:absolute;top:0;left:0;right:0;height:5px;background:linear-gradient(90deg,#72c4e8,#2731bf)}
 
 /* ===== Header ===== */
-.hdr{background:#fff;padding:max(12px,env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line);box-shadow:0 1px 4px rgba(39,49,191,.07);display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:10}
+.hdr{background:#fff;padding:calc(12px + env(safe-area-inset-top) + var(--edge,0px)) 16px 10px;border-bottom:1px solid var(--line);box-shadow:0 1px 4px rgba(39,49,191,.07);display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:10}
 .hdr .logo{height:24px;width:auto;display:block}
 .hdr .sub{font-size:12px;color:var(--muted);margin-top:2px}
 .hdr-r{display:flex;gap:6px;align-items:center}
@@ -278,6 +278,9 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
 <div id="sheetMount"></div>
 <div class="toast" id="toast"></div>
 <script>
+(function(){ const ua=navigator.userAgent, ios=/iPhone|iPad|iPod/.test(ua)||(ua.includes("Mac")&&navigator.maxTouchPoints>1);
+  const standalone=window.navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+  if(ios&&!standalone) document.documentElement.style.setProperty("--edge","22px"); })();
 /* ====================================================================
    AeroPlus Schedule — web rebuild of the iOS app (Objective-C source).
    Login + reservations calendar + professional flight logbook.
