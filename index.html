@@ -127,6 +127,8 @@ body.app{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 .sheet-bg{position:fixed;inset:0;background:rgba(15,22,50,.45);z-index:200;display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
 .sheet{background:#f1f4fa;width:100%;max-width:580px;border-radius:22px 22px 0 0;max-height:94vh;overflow-y:auto;padding:8px 16px calc(22px + env(safe-area-inset-bottom));animation:up .26s cubic-bezier(.2,.8,.2,1)}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
+.sheet{position:relative}.sheet-x{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;border:none;background:#e3e8f2;color:var(--muted);font-size:20px;line-height:36px;text-align:center;cursor:pointer}
+.form-err{background:#fdeaea;border:1px solid #f0a0a0;border-radius:10px;padding:10px 12px;font-size:13.5px;color:var(--warn);margin:4px 0 12px;line-height:1.5;display:none}.form-err.on{display:block}
 .sheet .grab{width:38px;height:4px;background:#cfd6e4;border-radius:3px;margin:8px auto 14px}
 .sheet h3{font-size:19px;font-weight:700;margin-bottom:6px;letter-spacing:-.02em}
 .sheet .sh-sub{font-size:13px;color:var(--muted);margin-bottom:14px}
@@ -279,7 +281,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-12 k";
+const APP_VERSION = "2026-12-12 l";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -528,8 +530,9 @@ async function loadReservations(){
     }catch(e){ if(isNetErr(e)) throw e; LAST_ERR=`Bookings for ${pl.name} could not be loaded: ${e.message}. Showing the last known bookings — try Sync now.`; DB.reservations.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); }
   }
   // keep local unsynced reservations (from offline queue)
-  const unsynced = DB.reservations.filter(x=>x._unsynced||x._refused);
-  DB.reservations = all.concat(unsynced.filter(u=>!all.some(a=>a.reservationId===u.reservationId)));
+  const local = DB.reservations.filter(x=>x._unsynced||x._refused);
+  const ids = new Set(local.map(x=>String(x.reservationId)));
+  DB.reservations = all.filter(a=>!ids.has(String(a.reservationId))).concat(local);
 }
 async function loadLogbook(){
   const w=windowDates(3,1); const all=[];
@@ -540,8 +543,9 @@ async function loadLogbook(){
       API.records(r).forEach(d=>all.push(mapLogbook(d)));
     }catch(e){ if(isNetErr(e)) throw e; LAST_ERR=`Logbook for ${pl.name} could not be loaded: ${e.message}. Showing the last known entries — try Sync now.`; DB.logbook.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); }
   }
-  const unsynced = DB.logbook.filter(x=>x._unsynced||x._refused);
-  DB.logbook = all.concat(unsynced.filter(u=>!all.some(a=>a.entryId===u.entryId)));
+  const local = DB.logbook.filter(x=>x._unsynced||x._refused);
+  const ids = new Set(local.map(x=>String(x.entryId)));
+  DB.logbook = all.filter(a=>!ids.has(String(a.entryId))).concat(local);
 }
 
 /* ---------- Model mappers (API dict -> JS object) ---------- */
@@ -742,7 +746,9 @@ function openReservation(date, editId){
     </div>
     <div class="fld"><label>Reason</label><input id="r_reason" value="${esc(edit?edit.reason:'')}" placeholder="Training, x-country…"></div>
     <div class="fld"><label>Notes</label><textarea id="r_notes" placeholder="Optional">${esc(edit?edit.notes:'')}</textarea></div>
-    <button class="btn" id="r_save" onclick="saveReservation(${editId!=null?`'${editId}'`:'null'})">${edit?"Save changes":"Book aircraft"}</button>`);
+    <div class="form-err" id="r_err"></div>
+    <div class="frow"><button class="btn sec" onclick="closeSheet()">Cancel</button>
+    <button class="btn" id="r_save" onclick="saveReservation(${editId!=null?`'${editId}'`:'null'})">${edit?"Save changes":"Book aircraft"}</button></div>`);
   setTimeout(checkResConflict,40);
 }
 function overlaps(a1,a2,b1,b2){ return a1<b2 && b1<a2; }
@@ -774,7 +780,7 @@ function checkResConflict(){
 }
 async function saveReservation(editId){
   if(editId!=null){ const rec=DB.reservations.find(x=>String(x.reservationId)===String(editId)); if(rec) editId=rec.reservationId; }
-  if(!checkResConflict()){ toast("Resolve the conflict first"); return; }
+  if(!checkResConflict()){ formErr("r_err","Resolve the conflict first."); return; }
   const pid=+document.getElementById("r_plane").value;
   const plane=DB.planes.find(p=>p.planeId===pid);
   const pilotId=+document.getElementById("r_pilot").value;
@@ -794,7 +800,7 @@ async function saveReservation(editId){
     if(!ONLINE) throw new Error("offline");
     if(editId!=null){ const r=await API.call("reservationEdit", Object.assign({reservationid:String(editId)},params));
       if(r&&r.message&&r.message!=="OK") throw new Error(r.message);
-      const i=DB.reservations.findIndex(x=>x.reservationId===editId); if(i>=0) DB.reservations[i]=local;
+      const i=DB.reservations.findIndex(x=>String(x.reservationId)===String(editId)); if(i>=0) DB.reservations[i]=local;
     } else { const r=await API.call("reservationAdd", params);
       if(r&&r.message) throw new Error(r.message);
       local.reservationId=+r.reservationid; local.statusId=num(r.statusid); local.isBackup=!!(+r.isbackup);
@@ -802,14 +808,14 @@ async function saveReservation(editId){
     }
     save(); closeSheet(); renderCal(); toast(editId!=null?"Reservation updated":"Aircraft booked");
   }catch(err){
-    // offline / failure -> queue + local optimistic
+    if(err.message!=="offline" && !isNetErr(err)){ formErr("r_err","AeroPlus did not accept this: "+err.message); return; }
     local._unsynced=true;
-    if(editId!=null){ const i=DB.reservations.findIndex(x=>x.reservationId===editId); if(i>=0) DB.reservations[i]=local;
+    if(editId!=null){ const i=DB.reservations.findIndex(x=>String(x.reservationId)===String(editId)); if(i>=0) DB.reservations[i]=local;
       enqueue({kind:"resEdit",endpoint:"reservationEdit",params:Object.assign({reservationid:String(editId)},params),localId:editId});
     } else { DB.reservations.push(local); enqueue({kind:"resAdd",endpoint:"reservationAdd",params,localId:local.reservationId}); }
     save(); closeSheet(); renderCal();
-    toast(String(err.message)==="offline"?"Saved offline — will sync":"Saved locally (server unreachable)");
-  }finally{ if(btn){ btn.disabled=false; } }
+    toast("Saved on this phone — will sync when online");
+  }finally{ if(btn){ btn.disabled=false; btn.textContent=editId!=null?"Save changes":"Book aircraft"; } }
 }
 async function deleteReservation(id){
   { const rec=DB.reservations.find(x=>String(x.reservationId)===String(id)); if(rec) id=rec.reservationId; }
@@ -874,6 +880,8 @@ function viewFlight(id){
     ${(j.tachoStart||j.tachoEnd)?`<div class="kv"><span class="k">Tacho</span><span class="v">${j.tachoStart??'—'} → ${j.tachoEnd??'—'}</span></div>`:''}
     ${j.notes?`<div class="kv"><span class="k">Notes</span><span class="v">${esc(j.notes)}</span></div>`:''}
     ${j.notesMaint?`<div class="kv"><span class="k">Maintenance</span><span class="v">${esc(j.notesMaint)}</span></div>`:''}
+    ${j._refused?`<div class="banner warn" style="margin-top:10px">AeroPlus did not accept your change: ${esc(j._refused)}<br>Tap Edit to correct it, or discard your change.</div>
+      ${String(j.entryId).startsWith("tmp_")?'':`<button class="btn sec" style="margin-top:4px" onclick="discardLocal('${j.entryId}')">Discard my change</button>`}`:''}
     ${j.isReadOnly?'<div class="banner info" style="margin-top:12px">Read-only entry.</div>':`
     <div class="frow" style="margin-top:14px">
       <button class="btn sec" onclick="openFlight('${j.entryId}')">Edit</button>
@@ -925,23 +933,45 @@ function openFlight(editId, fromResId){
       <div class="fld"><label>Flight type</label><select id="j_ft">${ftOpts}</select></div>
     </div>
     <div class="toggle"><span>Night flight</span><button class="sw ${j&&j.night?'on':''}" id="j_night" onclick="this.classList.toggle('on')"></button></div>
-    <details class="adv"><summary>More: customer, hobbs, tacho, maintenance</summary><div class="body">
+    <div id="j_meters">
+      <div class="frow" id="j_hrow">
+        <div class="fld"><label>Hobbs start</label><input type="number" inputmode="decimal" step="0.01" id="j_hs" value="${hs!=null&&!(j&&hs===0)?hs:''}"></div>
+        <div class="fld"><label>Hobbs end</label><input type="number" inputmode="decimal" step="0.01" id="j_he" value="${j&&j.hobbsEnd!=null&&j.hobbsEnd!==0?j.hobbsEnd:''}"></div>
+      </div>
+      <div class="frow" id="j_trow">
+        <div class="fld"><label>Tacho start</label><input type="number" inputmode="decimal" step="0.01" id="j_ts" value="${ts!=null&&!(j&&ts===0)?ts:''}"></div>
+        <div class="fld"><label>Tacho end</label><input type="number" inputmode="decimal" step="0.01" id="j_te" value="${j&&j.tachoEnd!=null&&j.tachoEnd!==0?j.tachoEnd:''}"></div>
+      </div>
+    </div>
+    <details class="adv"><summary>More: customer, logbook type, maintenance note</summary><div class="body">
       <div class="fld"><label>Customer</label><select id="j_cust">${custOpts}</select></div>
       ${ltOpts?`<div class="fld"><label>Logbook type</label><select id="j_lt">${ltOpts}</select></div>`:''}
-      <div class="frow">
-        <div class="fld"><label>Hobbs start</label><input type="number" inputmode="decimal" step="0.01" id="j_hs" value="${hs!=null?hs:''}"></div>
-        <div class="fld"><label>Hobbs end</label><input type="number" inputmode="decimal" step="0.01" id="j_he" value="${j&&j.hobbsEnd!=null?j.hobbsEnd:''}"></div>
-      </div>
-      <div class="frow">
-        <div class="fld"><label>Tacho start</label><input type="number" inputmode="decimal" step="0.01" id="j_ts" value="${ts!=null?ts:''}"></div>
-        <div class="fld"><label>Tacho end</label><input type="number" inputmode="decimal" step="0.01" id="j_te" value="${j&&j.tachoEnd!=null?j.tachoEnd:''}"></div>
-      </div>
       <div class="fld"><label>Maintenance note</label><textarea id="j_maint" placeholder="Defects, squawks…">${esc(j?j.notesMaint:'')}</textarea></div>
     </div></details>
     <div class="fld"><label>Remarks</label><textarea id="j_notes" placeholder="Conditions, maneuvers, debrief…">${esc(j?j.notes:'')}</textarea></div>
-    <button class="btn" id="j_save" onclick="saveFlight(${editId!=null?`'${editId}'`:'null'})">${j?"Save changes":"Add to logbook"}</button>`);
-  flightCalc();
+    <div class="form-err" id="j_err"></div>
+    <div class="frow"><button class="btn sec" onclick="closeSheet()">Cancel</button>
+    <button class="btn" id="j_save" onclick="saveFlight(${editId!=null?`'${editId}'`:'null'})">${j?"Save changes":"Add to logbook"}</button></div>`);
+  flightCalc(); showMeters();
 }
+function showMeters(){
+  const p=DB.planes.find(x=>x.planeId===+document.getElementById("j_plane").value)||{};
+  const h=document.getElementById("j_hrow"), t=document.getElementById("j_trow");
+  if(h) h.style.display=p.hobbsAvail?"":"none";
+  if(t) t.style.display=p.tachoAvail?"":"none";
+}
+function meterCheck(){
+  const p=DB.planes.find(x=>x.planeId===+document.getElementById("j_plane").value)||{};
+  const v=id=>{ const x=document.getElementById(id).value; return x===""?null:+x; };
+  if(p.hobbsAvail){ const a=v("j_hs"), b=v("j_he");
+    if(a==null||b==null) return "Enter the Hobbs start and end.";
+    if(b<=a) return "Hobbs end must be higher than Hobbs start."; }
+  if(p.tachoAvail){ const a=v("j_ts"), b=v("j_te");
+    if(a==null||b==null) return "Enter the tacho start and end.";
+    if(b<=a) return "Tacho end must be higher than tacho start."; }
+  return "";
+}
+function formErr(id,msg){ const e=document.getElementById(id); if(!e) { toast(msg); return; } e.textContent=msg; e.classList.toggle("on",!!msg); if(msg) e.scrollIntoView({block:"center",behavior:"smooth"}); }
 function flightTimes(){
   const g=id=>document.getElementById(id).value, dt=g("j_date");
   const day=864e5, bs=joinDT(dt,g("j_bs")); let be=joinDT(dt,g("j_be"));
@@ -1004,6 +1034,7 @@ function flightCalc(){
 function syncFlightTimes(){ blockChanged(); }
 function planeChanged(){
   const p=DB.planes.find(x=>x.planeId===+document.getElementById("j_plane").value); if(!p) return;
+  showMeters();
   const f=document.getElementById("j_from"), t=document.getElementById("j_to");
   if(!f.value&&p.airport) f.value=p.airport; if(!t.value&&p.airport) t.value=p.airport;
   const hs=document.getElementById("j_hs"), ts=document.getElementById("j_ts");
@@ -1011,14 +1042,17 @@ function planeChanged(){
   if(ts&&p.tachoAvail&&p.tacho!=null) ts.value=p.tacho;
 }
 async function saveFlight(editId){
+  if(editId!=null){ const rec=DB.logbook.find(x=>String(x.entryId)===String(editId)); if(rec) editId=rec.entryId; }
+  formErr("j_err","");
   const g=id=>{const el=document.getElementById(id);return el?el.value:"";};
   const pid=+g("j_plane"); const plane=DB.planes.find(p=>p.planeId===pid);
   const pilotId=+g("j_pilot"); const pilot=DB.pilots.find(p=>p.pilotId===pilotId);
   const instId=g("j_inst"); const inst=DB.instructors.find(i=>i.instructorId==instId);
   const custId=g("j_cust"); const cust=DB.customers.find(c=>c.customerId==custId);
   const {bs,be,fs,fe}=flightTimes();
-  if(!bs||!be){ toast("Enter block off and block on times"); return; }
-  { const w=flightCheck(); if(w.length){ toast("Check the times: "+w[0]); return; } }
+  if(!bs||!be){ formErr("j_err","Enter the block off and block on times."); return; }
+  { const w=flightCheck(); if(w.length){ formErr("j_err","Check the times: "+w[0]+"."); return; } }
+  { const m=meterCheck(); if(m){ formErr("j_err",m); return; } }
   const night=document.getElementById("j_night").classList.contains("on");
   const params={ planeid:String(pid), pilotid:String(pilotId), instructorid:instId?String(instId):"",
     customerid:custId?String(custId):"", customername:cust?cust.name:"",
@@ -1049,15 +1083,22 @@ async function saveFlight(editId){
     }
     save(); closeSheet(); renderJournal(); toast(editId!=null?"Entry updated":"Flight logged");
   }catch(err){
+    if(err.message!=="offline" && !isNetErr(err)){ formErr("j_err","AeroPlus did not accept this: "+err.message); return; }
     local._unsynced=true;
     if(editId!=null){ const i=DB.logbook.findIndex(x=>String(x.entryId)===String(editId)); if(i>=0) DB.logbook[i]=local;
       enqueue({kind:"logEdit",endpoint:"logbookEdit",params:Object.assign({logbookid:String(editId)},params),localId:editId});
     } else { DB.logbook.push(local); enqueue({kind:"logAdd",endpoint:"logbookAdd",params,localId:local.entryId}); }
     save(); closeSheet(); renderJournal();
-    toast(String(err.message)==="offline"?"Saved offline — will sync":"Saved locally (server unreachable)");
-  }finally{ if(btn) btn.disabled=false; }
+    toast("Saved on this phone — will sync when online");
+  }finally{ if(btn){ btn.disabled=false; btn.textContent=editId!=null?"Save changes":"Add to logbook"; } }
+}
+function discardLocal(id){
+  DB.logbook=DB.logbook.filter(x=>String(x.entryId)!==String(id));
+  DB.queue=DB.queue.filter(q=>String(q.localId)!==String(id));
+  save(); closeSheet(); renderJournal(); toast("Change discarded"); syncNow(true);
 }
 async function deleteFlight(id){
+  { const rec=DB.logbook.find(x=>String(x.entryId)===String(id)); if(rec) id=rec.entryId; }
   if(!(await ask("Delete flight?","This removes the entry from your logbook.","Delete"))) return;
   try{
     if(!ONLINE) throw new Error("offline");
@@ -1115,7 +1156,7 @@ function toggleMenu(){ const m=document.getElementById("menuMount");
     <button class="menu-item" onclick="toggleMenu();go('set')">⚙︎ Settings</button>
     <button class="menu-item" onclick="toggleMenu();logout()">⎋ Sign out</button></div>`;
 }
-function sheet(html){ document.getElementById("sheetMount").innerHTML=`<div class="sheet-bg" onclick="if(event.target===this)closeSheet()"><div class="sheet"><div class="grab"></div>${html}</div></div>`; }
+function sheet(html){ document.getElementById("sheetMount").innerHTML=`<div class="sheet-bg" onclick="if(event.target===this)closeSheet()"><div class="sheet"><div class="grab"></div><button class="sheet-x" aria-label="Close" onclick="closeSheet()">×</button>${html}</div></div>`; }
 function ask(title, msg, okLabel, withReason){
   return new Promise(res=>{
     window.__askDone=v=>{ closeSheet(); res(v); };
