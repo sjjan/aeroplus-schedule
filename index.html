@@ -164,13 +164,6 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
     <div class="fld"><label>Username</label><input id="luser" autocapitalize="off" autocorrect="off" autocomplete="username" placeholder="Your AeroPlus username"></div>
     <div class="fld"><label>Password</label><input id="lpass" type="password" autocomplete="current-password" placeholder="Your password"></div>
     <label class="chk"><input type="checkbox" id="lremember"> Keep me signed in on this device</label>
-    <details class="adv" style="background:#fff;margin-bottom:14px">
-      <summary>Server settings</summary>
-      <div class="body">
-        <div class="fld"><label>API base URL</label><input id="lbase" autocapitalize="off" autocorrect="off" placeholder="https://…/AeroPlusAPI/"></div>
-        <small class="hint">Defaults to your AeroPlus server. Change only if your endpoint differs.</small>
-      </div>
-    </details>
     <button class="btn" id="loginBtn" onclick="doLogin()">Sign in</button>
     <small class="hint" style="text-align:center;margin-top:12px">Your data is stored on this device and synced with AeroPlus when reachable.</small>
   </div>
@@ -251,12 +244,6 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
         <div id="syncInfo"></div>
         <button class="btn sec" style="margin-top:10px" onclick="syncNow()">Sync now</button>
       </div>
-      <div class="card" id="connCard">
-        <h2>Connection</h2>
-        <div class="fld"><label>API base URL</label><input id="setBase" autocapitalize="off" autocorrect="off"></div>
-        <button class="btn sec" onclick="saveBase()">Save endpoint</button>
-        <div class="banner info" style="margin-top:12px" id="corsNote"></div>
-      </div>
       <div class="card">
         <button class="btn sec" style="margin-bottom:10px" onclick="exportData()">Export data (JSON)</button>
         <button class="btn ghost" onclick="logout()">Sign out</button>
@@ -279,7 +266,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
 <script>
 (function(){ const ua=navigator.userAgent, ios=/iPhone|iPad|iPod/.test(ua)||(ua.includes("Mac")&&navigator.maxTouchPoints>1);
   const standalone=window.navigator.standalone||matchMedia("(display-mode: standalone)").matches;
-  if(ios&&!standalone) document.documentElement.style.setProperty("--edge","22px"); })();
+  if(ios&&!standalone) document.documentElement.style.setProperty("--edge","40px"); })();
 /* ====================================================================
    AeroPlus Schedule — web rebuild of the iOS app (Objective-C source).
    Login + reservations calendar + professional flight logbook.
@@ -287,7 +274,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-12 c";
+const APP_VERSION = "2026-12-12 d";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -370,7 +357,7 @@ function b64(s){ try{ return btoa(unescape(encodeURIComponent(s))); }catch(e){ r
 
 /* ---------- API client (exact AeroPlus contract) ---------- */
 const API = {
-  base(){ return (DB.base||DEFAULT_BASE).replace(/\/?$/,"/"); },
+  base(){ return DEFAULT_BASE; },
   creds(){ return DB.user ? {username:DB.user.username, password:getPw()||""} : {username:"",password:""}; },
   async call(endpoint, params={}, creds){
     if(DB.demo) return demoResponse(endpoint, params);
@@ -381,7 +368,8 @@ const API = {
       headers:{ "Content-Type":"application/json", "Authorization":"Basic "+b64(creds.username+":"+creds.password) },
       body: JSON.stringify(body)
     });
-    if(!res.ok) throw new Error("HTTP "+res.status);
+    if(res.status>=500 && !this._retry){ this._retry=true; try{ await new Promise(r=>setTimeout(r,700)); return await this.call(endpoint, params, creds); } finally{ this._retry=false; } }
+    if(!res.ok) throw new Error(res.status>=500?"the server had a temporary problem (HTTP "+res.status+")":"HTTP "+res.status);
     const txt = await res.text();
     let json; try{ json = JSON.parse(txt); }catch(e){ throw new Error("Bad response from server"); }
     return json;
@@ -436,7 +424,7 @@ function setOnline(on){ ONLINE = on; updateSyncUI(); }
 async function doLogin(){
   const u=document.getElementById("luser").value.trim();
   const p=document.getElementById("lpass").value;
-  const base=document.getElementById("lbase").value.trim()||DEFAULT_BASE;
+  const base=DEFAULT_BASE;
   const errEl=document.getElementById("loginErr"); errEl.classList.remove("on");
   if(!u||!p){ showErr("Enter your username and password."); return; }
   if(u==="test" && p==="test"){ loadDemo(); setOnline(true); save(); showApp(); renderAll(); toast("Demo mode — sample data, no server"); return; }
@@ -529,7 +517,7 @@ async function loadReservations(){
       const r=await API.call("reservationEntries",{planeid:String(pl.planeId), startdate:w.start, enddate:w.end, filterid:"-1"});
       if(r&&r.message){ LAST_ERR=`${pl.name}: ${r.message}`; DB.reservations.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); continue; }
       API.records(r).forEach(d=>all.push(mapReservation(d)));
-    }catch(e){ if(isNetErr(e)) throw e; LAST_ERR=`${pl.name}: ${e.message}`; DB.reservations.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); }
+    }catch(e){ if(isNetErr(e)) throw e; LAST_ERR=`Bookings for ${pl.name} could not be loaded: ${e.message}. Showing the last known bookings — try Sync now.`; DB.reservations.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); }
   }
   // keep local unsynced reservations (from offline queue)
   const unsynced = DB.reservations.filter(x=>x._unsynced||x._refused);
@@ -542,7 +530,7 @@ async function loadLogbook(){
       const r=await API.call("logbookEntries",{planeid:String(pl.planeId), startdate:w.start, enddate:w.end, filterid:"-1"});
       if(r&&r.message){ LAST_ERR=`${pl.name}: ${r.message}`; DB.logbook.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); continue; }
       API.records(r).forEach(d=>all.push(mapLogbook(d)));
-    }catch(e){ if(isNetErr(e)) throw e; LAST_ERR=`${pl.name}: ${e.message}`; DB.logbook.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); }
+    }catch(e){ if(isNetErr(e)) throw e; LAST_ERR=`Logbook for ${pl.name} could not be loaded: ${e.message}. Showing the last known entries — try Sync now.`; DB.logbook.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); }
   }
   const unsynced = DB.logbook.filter(x=>x._unsynced||x._refused);
   DB.logbook = all.concat(unsynced.filter(u=>!all.some(a=>a.entryId===u.entryId)));
@@ -1046,13 +1034,8 @@ function renderSettings(){
     <div class="kv"><span class="k">Pending changes</span><span class="v">${DB.queue.length}</span></div>
     ${LAST_ERR?`<div class="banner warn" style="margin-top:10px">${esc(LAST_ERR)}</div>`:''}
     <div class="kv"><span class="k">App version</span><span class="v">${APP_VERSION}</span></div>`;
-  document.getElementById("setBase").value=DB.base||DEFAULT_BASE;
-  document.getElementById("connCard").classList.toggle("hidden", !(u.isAdmin||DB.demo));
-  document.getElementById("corsNote").textContent="Only change this if your AeroPlus server address differs. It must start with https:// — iPhones block plain http.";
+
 }
-function saveBase(){ const v=document.getElementById("setBase").value.trim()||DEFAULT_BASE;
-  if(!/^https:\/\//i.test(v)){ toast("The address must start with https://"); return; }
-  DB.base=v; save(); toast("Endpoint saved"); syncNow(); }
 
 /* ---------- Menu / sheet / toast ---------- */
 function toggleMenu(){ const m=document.getElementById("menuMount");
@@ -1097,7 +1080,6 @@ function renderAll(){ fillFilters(); renderCal(); renderJournal(); renderFleet()
 
 /* ---------- Boot ---------- */
 (function boot(){
-  document.getElementById("lbase").value=DB.base||DEFAULT_BASE;
   window.addEventListener("online",()=>{ if(DB.user) syncNow(true); });
   window.addEventListener("offline",()=>setOnline(false));
   if(DB.user && DB.demo){ SESSION_PW="test"; }
