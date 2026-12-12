@@ -172,7 +172,6 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
       </div>
     </details>
     <button class="btn" id="loginBtn" onclick="doLogin()">Sign in</button>
-    <button class="btn sec" style="margin-top:10px" onclick="document.getElementById('luser').value='test';document.getElementById('lpass').value='test';doLogin()">Explore the demo (test / test)</button>
     <small class="hint" style="text-align:center;margin-top:12px">Your data is stored on this device and synced with AeroPlus when reachable.</small>
   </div>
 </div>
@@ -288,7 +287,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-12";
+const APP_VERSION = "2026-12-12 c";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -466,11 +465,12 @@ async function doLogin(){
   }
 }
 function parseUser(r,u,p){
-  const ft=[]; const fts=r.flighttypes||{}; for(const k in fts){ const t=fts[k]; ft.push({value:t.value, name:t.name||t.displayValue||String(t.value)}); }
-  let lt=[]; const lts=r.logbooktypes; if(Array.isArray(lts)) lt=lts; else if(lts&&typeof lts==="object"){ for(const k in lts){ const t=lts[k]; lt.push({value:t.value, name:t.name||t.displayValue||String(t.value)}); } }
+  const ft=[]; const fts=r.flighttypes||{}; for(const k in fts){ const t=fts[k]; ft.push({value:t.value, name:t.message||t.name||t.displayValue||String(t.value)}); }
+  let lt=[]; const lts=r.logbooktypes; if(Array.isArray(lts)) lt=lts; else if(lts&&typeof lts==="object"){ for(const k in lts){ const t=lts[k]; lt.push({value:t.value, name:t.message||t.name||t.displayValue||String(t.value)}); } }
+  lt=lt.filter(t=>t.name&&t.name!==String(t.value));
   return { username:u,
     firstName:r.firstname||"", lastName:r.lastname||"", userId:+r.userid||0,
-    isAdmin:!!r.isadmin, isPilot:!!r.ispilot, isInstructor:!!r.isinstructor, isEngineer:!!r.isengineer, isAccountant:!!r.isaccountant,
+    isAdmin:!!(+r.isadmin), isPilot:!!(+r.ispilot), isInstructor:!!(+r.isinstructor), isEngineer:!!(+r.isengineer), isAccountant:!!(+r.isaccountant),
     taxiMinutes:+r.taximinutes||0, flightTypes:ft, logbookTypes:lt };
 }
 function showErr(m){ const e=document.getElementById("loginErr"); e.textContent=m; e.classList.add("on"); }
@@ -482,10 +482,18 @@ function friendlyErr(e){
 }
 
 /* ---------- Sync ---------- */
-async function syncNow(silent){
+let SYNCING = null, LAST_ERR = "";
+const isNetErr = e => /Failed to fetch|NetworkError|Load failed|network|aborted|timeout/i.test(String(e&&e.message||e));
+function syncNow(silent){
+  if(SYNCING) return SYNCING;
+  SYNCING = doSync(silent).finally(()=>{ SYNCING=null; });
+  return SYNCING;
+}
+async function doSync(silent){
   if(!DB.user){ return; }
   if(DB.demo){ setOnline(true); renderAll(); if(!silent) toast("Demo mode — not connected to a server"); return; }
   const pill=document.getElementById("syncPill"); if(pill){ document.getElementById("syncTxt").textContent="Syncing"; }
+  LAST_ERR = "";
   try{
     await flushQueue();
     DB.flightTypes = DB.user.flightTypes; DB.logbookTypes = DB.user.logbookTypes;
@@ -501,10 +509,11 @@ async function syncNow(silent){
     await loadReservations();
     await loadLogbook();
     DB.lastSync = Date.now(); setOnline(true); save(); renderAll();
-    if(!silent) toast("Synced with AeroPlus");
+    if(!silent) toast(LAST_ERR?"Synced, with a warning — see Settings":"Synced with AeroPlus");
   }catch(e){
-    setOnline(false); save(); renderAll();
-    if(!silent) toast(/fetch|Network|Load failed/i.test(String(e))?"Can't reach server — working offline":"Sync issue: "+e.message);
+    LAST_ERR = (isNetErr(e)?"No connection to the server":"Server: "+e.message)+" ("+timeStr(new Date())+")";
+    setOnline(!isNetErr(e) && ONLINE); save(); renderAll();
+    if(!silent) toast(isNetErr(e)?"Can't reach server — working offline":"Sync issue: "+e.message);
   }
 }
 function windowDates(backMonths, fwdMonths){
@@ -516,22 +525,26 @@ function windowDates(backMonths, fwdMonths){
 async function loadReservations(){
   const w=windowDates(2,3); const all=[];
   for(const pl of DB.planes){
-    const r=await API.call("reservationEntries",{planeid:String(pl.planeId), startdate:w.start, enddate:w.end, filterid:"-1"});
-    if(r&&r.message) continue;
-    API.records(r).forEach(d=>all.push(mapReservation(d)));
+    try{
+      const r=await API.call("reservationEntries",{planeid:String(pl.planeId), startdate:w.start, enddate:w.end, filterid:"-1"});
+      if(r&&r.message){ LAST_ERR=`${pl.name}: ${r.message}`; DB.reservations.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); continue; }
+      API.records(r).forEach(d=>all.push(mapReservation(d)));
+    }catch(e){ if(isNetErr(e)) throw e; LAST_ERR=`${pl.name}: ${e.message}`; DB.reservations.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); }
   }
   // keep local unsynced reservations (from offline queue)
-  const unsynced = DB.reservations.filter(x=>x._unsynced);
+  const unsynced = DB.reservations.filter(x=>x._unsynced||x._refused);
   DB.reservations = all.concat(unsynced.filter(u=>!all.some(a=>a.reservationId===u.reservationId)));
 }
 async function loadLogbook(){
   const w=windowDates(3,1); const all=[];
   for(const pl of DB.planes){
-    const r=await API.call("logbookEntries",{planeid:String(pl.planeId), startdate:w.start, enddate:w.end, filterid:"-1"});
-    if(r&&r.message) continue;
-    API.records(r).forEach(d=>all.push(mapLogbook(d)));
+    try{
+      const r=await API.call("logbookEntries",{planeid:String(pl.planeId), startdate:w.start, enddate:w.end, filterid:"-1"});
+      if(r&&r.message){ LAST_ERR=`${pl.name}: ${r.message}`; DB.logbook.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); continue; }
+      API.records(r).forEach(d=>all.push(mapLogbook(d)));
+    }catch(e){ if(isNetErr(e)) throw e; LAST_ERR=`${pl.name}: ${e.message}`; DB.logbook.filter(x=>x.planeId===pl.planeId&&!x._unsynced).forEach(x=>all.push(x)); }
   }
-  const unsynced = DB.logbook.filter(x=>x._unsynced);
+  const unsynced = DB.logbook.filter(x=>x._unsynced||x._refused);
   DB.logbook = all.concat(unsynced.filter(u=>!all.some(a=>a.entryId===u.entryId)));
 }
 
@@ -541,12 +554,13 @@ function mapPilot(d){ return {pilotId:num(d.pilotid), name:d.pilotname||"", emai
 function mapPlane(d){ return {planeId:num(d.planeid), name:d.planename||"", color:normColor(d.planecolor), airport:d.airport||"",
   tacho:num(d.tacho), hobbs:num(d.hobbs), tachoAvail:!!d.tachoavailable, hobbsAvail:!!d.hobbsavailable,
   logbookTypes:d.logbooktypes||null}; }
+const idOrNull = v => { const n=num(v); return n ? n : null; };
 function mapInstructor(d){ return {instructorId:num(d.instructorid), name:d.instructorname||""}; }
 function mapCustomer(d){ return {customerId:num(d.customerid), name:d.customername||""}; }
 function mapReservation(d){
   const start=pDateTime(d.startdate), end=pDateTime(d.enddate);
   return { reservationId:num(d.reservationid), planeId:num(d.planeid), planeName:d.planename||"", planeColor:normColor(d.planecolor),
-    pilotId:num(d.pilotid), pilotName:d.pilotname||"", instructorId:num(d.instructorid), instructorName:d.instructorname||"",
+    pilotId:num(d.pilotid), pilotName:d.pilotname||"", instructorId:idOrNull(d.instructorid), instructorName:d.instructorname||"",
     reason:d.reason||"", notes:d.notes||"", statusId:num(d.statusid), bookingType:num(d.bookingtype),
     isReadOnly:!!(+d.isreadonly), isBackup:!!(+d.isbackup), start, end, duration:minutesBetween(start,end),
     modified:d.modificationdate||null };
@@ -554,8 +568,8 @@ function mapReservation(d){
 function mapLogbook(d){
   const bs=pDateTime(d.blockstartdate), be=pDateTime(d.blockenddate), fs=pDateTime(d.flightstartdate), fe=pDateTime(d.flightenddate);
   return { entryId:num(d.logbookid), planeId:num(d.planeid), planeName:d.planename||"", planeColor:normColor(d.planecolor),
-    pilotId:num(d.pilotid), pilotName:d.pilotname||"", instructorId:num(d.instructorid), instructorName:d.instructorname||"",
-    customerId:num(d.customerid), customerName:d.customername||"",
+    pilotId:num(d.pilotid), pilotName:d.pilotname||"", instructorId:idOrNull(d.instructorid), instructorName:d.instructorname||"",
+    customerId:idOrNull(d.customerid), customerName:d.customername||"",
     from:d.locationfrom||"", to:d.locationto||"", flightType:d.flighttype||"", logbookType:num(d.logbooktype),
     blockStart:bs, blockEnd:be, flightStart:fs, flightEnd:fe,
     blockMin:minutesBetween(bs,be), flightMin:sanFlight(minutesBetween(fs,fe),minutesBetween(bs,be)),
@@ -566,7 +580,10 @@ function mapLogbook(d){
     isReadOnly:!!(+d.isreadonly), modified:d.modificationdate||null };
 }
 function sanFlight(f,b){ return (b>0 && (f>b || f===0)) ? b : f; }
-function normColor(c){ if(!c) return "#2731bf"; c=String(c).trim(); if(/^[0-9a-fA-F]{6}$/.test(c)) return "#"+c; return c; }
+function normColor(c){ if(!c) return "#2731bf"; c=String(c).trim().replace(/^#/,"");
+  if(/^[0-9a-fA-F]{6}$/.test(c)||/^[0-9a-fA-F]{3}$/.test(c)) return "#"+c;
+  if(/^[0-9a-fA-F]{1,5}$/.test(c)) return "#"+c.padStart(6,"0");
+  return "#2731bf"; }
 
 /* ---------- Offline queue ---------- */
 function enqueue(op){ DB.queue.push(op); save(); updateSyncUI(); }
@@ -576,8 +593,14 @@ async function flushQueue(){
   for(const op of DB.queue){
     try{
       const r=await API.call(op.endpoint, op.params);
-      if(r && r.message && r.message!=="OK" && !(op.endpoint==="logbookAdd"||op.endpoint==="reservationAdd")){
-        // server rejected; drop with note
+      const refused = r && r.message && r.message!=="OK" && !(r.reservationid||r.logbookid);
+      if(refused){
+        const list = op.kind.startsWith("res") ? DB.reservations : DB.logbook;
+        const key = op.kind.startsWith("res") ? "reservationId" : "entryId";
+        const rec = list.find(x=>String(x[key])===String(op.localId));
+        if(rec){ rec._unsynced=false; rec._refused=r.message; }
+        LAST_ERR = "Not accepted by AeroPlus: "+r.message;
+        continue;
       }
       // mark the matching local record synced + adopt server id
       if(op.kind==="resAdd" && r && r.reservationid){ const rec=DB.reservations.find(x=>x.reservationId===op.localId); if(rec){ rec.reservationId=+r.reservationid; rec._unsynced=false; } }
@@ -650,7 +673,7 @@ function resRow(r){
   return `<div class="row" onclick="viewReservation('${r.reservationId}')">
     <div class="bar" style="background:${r.isBackup?'#b67e00':r.planeColor}"></div>
     <div class="meta">
-      <div class="t1">${esc(r.planeName)} · ${esc(r.pilotName||r.reason||'Reserved')}${r.isBackup?'<span class="badge bk">backup</span>':''}${r._unsynced?'<span class="badge un">unsynced</span>':''}</div>
+      <div class="t1">${esc(r.planeName)} · ${esc(r.pilotName||r.reason||'Reserved')}${r.isBackup?'<span class="badge bk">backup</span>':''}${r._unsynced?'<span class="badge un">unsynced</span>':''}${r._refused?'<span class="badge un">not accepted</span>':''}</div>
       <div class="t2">${r.start?fmtDay(r.start):''} · ${r.start?timeStr(r.start):''}–${r.end?timeStr(r.end):''}${r.instructorName?' · '+esc(r.instructorName):''}</div>
     </div>
     <div class="rt">${hhmm(r.duration)}</div>
@@ -674,6 +697,7 @@ function viewReservation(id){
   const ro=r.isReadOnly;
   sheet(`<h3>${esc(r.planeName)}</h3><div class="sh-sub">${r.start?fmtDay(r.start):''} · ${r.start?timeStr(r.start):''}–${r.end?timeStr(r.end):''}</div>
     ${r.isBackup?'<div class="banner warn">Backup / standby booking.</div>':''}
+    ${r._refused?`<div class="banner warn">AeroPlus did not accept this booking: ${esc(r._refused)}</div>`:''}
     <div class="kv"><span class="k">Pilot</span><span class="v">${esc(r.pilotName||'—')}</span></div>
     ${r.instructorName?`<div class="kv"><span class="k">Instructor</span><span class="v">${esc(r.instructorName)}</span></div>`:''}
     ${r.reason?`<div class="kv"><span class="k">Reason</span><span class="v">${esc(r.reason)}</span></div>`:''}
@@ -783,6 +807,12 @@ async function saveReservation(editId){
 }
 async function deleteReservation(id){
   { const rec=DB.reservations.find(x=>String(x.reservationId)===String(id)); if(rec) id=rec.reservationId; }
+  if(String(id).startsWith("tmp_")){
+    if(await ask("Remove this booking?","It was never accepted by AeroPlus, so it only exists on this device.","Remove")){
+      DB.reservations=DB.reservations.filter(x=>x.reservationId!==id); DB.queue=DB.queue.filter(q=>String(q.localId)!==String(id));
+      save(); renderCal(); toast("Removed"); }
+    return;
+  }
   const reason=await ask("Cancel reservation?","The aircraft becomes available to others.","Delete reservation",true);
   if(reason===null) return;
   try{
@@ -815,7 +845,7 @@ function logRow(j){
   return `<div class="row" onclick="viewFlight('${j.entryId}')">
     <div class="bar" style="background:${j.planeColor}"></div>
     <div class="meta">
-      <div class="t1">${esc(j.from||'—')} → ${esc(j.to||'—')} · ${esc(j.planeName)}${j.night?'<span class="badge ro">night</span>':''}${j._unsynced?'<span class="badge un">unsynced</span>':''}</div>
+      <div class="t1">${esc(j.from||'—')} → ${esc(j.to||'—')} · ${esc(j.planeName)}${j.night?'<span class="badge ro">night</span>':''}${j._unsynced?'<span class="badge un">unsynced</span>':''}${j._refused?'<span class="badge un">not accepted</span>':''}</div>
       <div class="t2">${j.blockStart?fmtDay(j.blockStart):''} · ${hhmm(j.flightMin)} flt · ${j.landings} ldg${j.flightType?' · '+esc(j.flightType):''}</div>
     </div>
     <div class="rt">${hhmm(j.blockMin)}<br><span style="font-size:10px">block</span></div>
@@ -1013,7 +1043,9 @@ function renderSettings(){
   document.getElementById("syncInfo").innerHTML=`
     <div class="kv"><span class="k">Status</span><span class="v">${ONLINE?"Online":"Offline"}</span></div>
     <div class="kv"><span class="k">Last sync</span><span class="v">${DB.lastSync?fmtDateTime(new Date(DB.lastSync)):"never"}</span></div>
-    <div class="kv"><span class="k">Pending changes</span><span class="v">${DB.queue.length}</span></div>`;
+    <div class="kv"><span class="k">Pending changes</span><span class="v">${DB.queue.length}</span></div>
+    ${LAST_ERR?`<div class="banner warn" style="margin-top:10px">${esc(LAST_ERR)}</div>`:''}
+    <div class="kv"><span class="k">App version</span><span class="v">${APP_VERSION}</span></div>`;
   document.getElementById("setBase").value=DB.base||DEFAULT_BASE;
   document.getElementById("connCard").classList.toggle("hidden", !(u.isAdmin||DB.demo));
   document.getElementById("corsNote").textContent="Only change this if your AeroPlus server address differs. It must start with https:// — iPhones block plain http.";
