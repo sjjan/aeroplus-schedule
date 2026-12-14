@@ -281,7 +281,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-14 b";
+const APP_VERSION = "2026-12-14 c";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -399,14 +399,14 @@ function loadDemo(){
   const at=(d,h,mn)=>new Date(Y,M,d,h,mn);
   DB.demo=true; DB.base=DB.base||DEFAULT_BASE; DB.queue=[]; DB.lastSync=Date.now();
   SESSION_PW="test";
-  DB.user={username:"sjoerd-jan",firstName:"Sjoerd-Jan",lastName:"ter Welle",userId:1,isAdmin:true,isPilot:true,isInstructor:false,isEngineer:false,isAccountant:false,taxiMinutes:0,
+  DB.user={username:"sjoerdjan",firstName:"Sjoerd Jan",lastName:"ter Welle",userId:1,isAdmin:true,isPilot:true,isInstructor:false,isEngineer:false,isAccountant:false,taxiMinutes:0,
     flightTypes:[{value:"VFR",name:"VFR"},{value:"IFR",name:"IFR"},{value:"NVFR",name:"Night VFR"}],
     logbookTypes:[{value:1,name:"Training"},{value:2,name:"Private"},{value:3,name:"Check ride"}]};
   DB.flightTypes=DB.user.flightTypes; DB.logbookTypes=DB.user.logbookTypes;
   DB.planes=[{planeId:101,name:"PH-AVA",color:"#2f6fed",airport:"EHRD",tacho:1234.5,hobbs:1456.2,tachoAvail:true,hobbsAvail:true,logbookTypes:null},
              {planeId:102,name:"PH-DEC",color:"#e8632f",airport:"EHRD",tacho:980.0,hobbs:1102.4,tachoAvail:true,hobbsAvail:true},
              {planeId:103,name:"PH-SUN",color:"#1f9d57",airport:"EHLE",tacho:430.2,hobbs:512.0,tachoAvail:true,hobbsAvail:true}];
-  DB.pilots=[{pilotId:1,name:"Sjoerd-Jan ter Welle",email:"",phone:""},{pilotId:2,name:"Marit de Vries",email:""},{pilotId:3,name:"Jan Jansen",email:""}];
+  DB.pilots=[{pilotId:1,name:"Sjoerd Jan ter Welle",email:"",phone:""},{pilotId:2,name:"Marit de Vries",email:""},{pilotId:3,name:"Jan Jansen",email:""}];
   DB.instructors=[{instructorId:10,name:"Karel Bos"},{instructorId:11,name:"Sophie Mulder"}];
   DB.customers=[{customerId:20,name:"Flight School Delta"},{customerId:21,name:"Aeroclub Zuid"}];
   const pN=id=>(DB.planes.find(x=>x.planeId===id)||{}).name||"";
