@@ -1,6 +1,6 @@
 {
   "name": "AeroPlus Schedule",
-  "short_name": "AeroPlus",
+  "short_name": "AP Schedule",
   "description": "Book aircraft and log flights with AeroPlus.",
   "start_url": "./",
   "scope": "./",
@@ -8,8 +8,23 @@
   "background_color": "#ffffff",
   "theme_color": "#2731bf",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
