@@ -281,7 +281,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-13 b";
+const APP_VERSION = "2026-12-14 a";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -998,8 +998,16 @@ function flightTimes(){
 /* Taxi time between off-blocks and take-off, and between landing and on-blocks.
    Comes from the AeroPlus admin setting (taximinutes); 10 min if not set.
    Never more than a quarter of the block time, so short flights stay sensible. */
-function taxiOut(){ return (DB.user&&DB.user.taxiMinutes)||10; }
-function taxiIn(){ const u=DB.user||{}; return u.landingMinutes!=null?u.landingMinutes:taxiOut(); }
+/* Taxi times: the club default comes from AeroPlus (Servoy); a pilot can set their own,
+   kept on this device per username. The server value is never changed. */
+function myPrefs(){ const k=String((DB.user&&DB.user.username)||"").toLowerCase(); DB.pilotPrefs=DB.pilotPrefs||{}; return DB.pilotPrefs[k]=DB.pilotPrefs[k]||{}; }
+function clubOut(){ return (DB.user&&DB.user.taxiMinutes)||10; }
+function clubIn(){ const u=DB.user||{}; return u.landingMinutes!=null?u.landingMinutes:clubOut(); }
+function taxiOut(){ const p=myPrefs(); return p.taxiOut!=null?p.taxiOut:clubOut(); }
+function taxiIn(){ const p=myPrefs(); return p.taxiIn!=null?p.taxiIn:clubIn(); }
+function setTaxi(key,val){ const p=myPrefs(), v=String(val).trim();
+  if(v===""){ delete p[key]; } else { const n=Math.max(0,Math.min(90,Math.round(+v)||0)); const club=key==="taxiOut"?clubOut():clubIn(); if(n===club) delete p[key]; else p[key]=n; }
+  save(); renderSettings(); }
 function roundStep(){ const u=DB.user||{}; if(u.roundMinutes) return u.roundMinutes; return (DB.prefs&&DB.prefs.round5)?5:1; }
 function roundD(d){ const st=roundStep(); if(!d||st<=1) return d; const m=Math.round((d.getHours()*60+d.getMinutes())/st)*st; const r=new Date(d); r.setHours(0,0,0,0); return new Date(r.getTime()+m*60000); }
 function clampTaxi(t,bs,be){ if(bs&&be){ const b=minutesBetween(bs,be); return Math.max(0,Math.min(t,Math.floor(b/4))); } return t; }
@@ -1189,11 +1197,16 @@ function toggleRound(){ DB.prefs=DB.prefs||{}; DB.prefs.round5=!DB.prefs.round5;
 function renderSettings(){
   { const u=DB.user||{}, el=document.getElementById("logSet"); if(el){
     const fixed=u.roundMinutes!=null;
-    el.innerHTML=`<div class="kv"><span class="k">Off blocks → take-off</span><span class="v">${taxiOut()} min</span></div>
-      <div class="kv"><span class="k">Landing → on blocks</span><span class="v">${taxiIn()} min</span></div>
+    const pr=myPrefs(), trow=(key,label,club)=>{ const own=pr[key]!=null;
+      return `<div class="kv" style="align-items:center"><span class="k">${label}</span><span class="v" style="display:flex;align-items:center;gap:6px">
+        <input type="number" inputmode="numeric" min="0" max="90" value="${key==="taxiOut"?taxiOut():taxiIn()}" onchange="setTaxi('${key}',this.value)"
+          style="width:58px;text-align:right;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-weight:700;color:${own?"var(--blue)":"inherit"};background:#fff"> min</span></div>
+        <div style="font-size:12px;color:var(--muted);text-align:right;margin:-4px 0 6px">${own?`Your own value · club default ${club} min · <a href="#" onclick="setTaxi('${key}','');return false">reset</a>`:"Club default"}</div>`; };
+    el.innerHTML=`${trow("taxiOut","Off blocks → take-off",clubOut())}
+      ${trow("taxiIn","Landing → on blocks",clubIn())}
       ${fixed?`<div class="kv"><span class="k">Round times</span><span class="v">${u.roundMinutes>1?"to "+u.roundMinutes+" minutes":"to the minute"} (club setting)</span></div>`
              :`<div class="toggle"><span>Round times to 5 minutes</span><button class="sw ${DB.prefs&&DB.prefs.round5?'on':''}" onclick="toggleRound()"></button></div>`}
-      <small class="hint">Take-off and landing are filled in from the block times. Times you type yourself are kept.</small>`; } }
+      <small class="hint">Take-off and landing are filled in from the block times. Times you type yourself are kept. Your own taxi times are saved on this phone for your username only; the club default in AeroPlus stays the same.</small>`; } }
   const u=DB.user||{};
   const roles=[u.isAdmin&&"Admin",u.isPilot&&"Pilot",u.isInstructor&&"Instructor",u.isEngineer&&"Engineer",u.isAccountant&&"Accountant"].filter(Boolean).join(", ")||"—";
   document.getElementById("acctInfo").innerHTML=`
