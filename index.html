@@ -281,7 +281,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-14 a";
+const APP_VERSION = "2026-12-14 b";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -396,17 +396,17 @@ function demoResponse(endpoint){
 }
 function loadDemo(){
   const now=new Date(), Y=now.getFullYear(), M=now.getMonth(), td=now.getDate();
-  const at=(d,h,mn)=>new Date(Y,M,Math.max(1,Math.min(28,d)),h,mn);
+  const at=(d,h,mn)=>new Date(Y,M,d,h,mn);
   DB.demo=true; DB.base=DB.base||DEFAULT_BASE; DB.queue=[]; DB.lastSync=Date.now();
   SESSION_PW="test";
-  DB.user={username:"test",firstName:"Test",lastName:"Pilot",userId:1,isAdmin:true,isPilot:true,isInstructor:false,isEngineer:false,isAccountant:false,taxiMinutes:0,
+  DB.user={username:"sjoerd-jan",firstName:"Sjoerd-Jan",lastName:"ter Welle",userId:1,isAdmin:true,isPilot:true,isInstructor:false,isEngineer:false,isAccountant:false,taxiMinutes:0,
     flightTypes:[{value:"VFR",name:"VFR"},{value:"IFR",name:"IFR"},{value:"NVFR",name:"Night VFR"}],
     logbookTypes:[{value:1,name:"Training"},{value:2,name:"Private"},{value:3,name:"Check ride"}]};
   DB.flightTypes=DB.user.flightTypes; DB.logbookTypes=DB.user.logbookTypes;
   DB.planes=[{planeId:101,name:"PH-AVA",color:"#2f6fed",airport:"EHRD",tacho:1234.5,hobbs:1456.2,tachoAvail:true,hobbsAvail:true,logbookTypes:null},
              {planeId:102,name:"PH-DEC",color:"#e8632f",airport:"EHRD",tacho:980.0,hobbs:1102.4,tachoAvail:true,hobbsAvail:true},
              {planeId:103,name:"PH-SUN",color:"#1f9d57",airport:"EHLE",tacho:430.2,hobbs:512.0,tachoAvail:true,hobbsAvail:true}];
-  DB.pilots=[{pilotId:1,name:"Test Pilot",email:"test@aeroplus.nl",phone:""},{pilotId:2,name:"Jan Jansen",email:""},{pilotId:3,name:"Marit de Vries",email:""}];
+  DB.pilots=[{pilotId:1,name:"Sjoerd-Jan ter Welle",email:"",phone:""},{pilotId:2,name:"Marit de Vries",email:""},{pilotId:3,name:"Jan Jansen",email:""}];
   DB.instructors=[{instructorId:10,name:"Karel Bos"},{instructorId:11,name:"Sophie Mulder"}];
   DB.customers=[{customerId:20,name:"Flight School Delta"},{customerId:21,name:"Aeroclub Zuid"}];
   const pN=id=>(DB.planes.find(x=>x.planeId===id)||{}).name||"";
@@ -414,16 +414,27 @@ function loadDemo(){
   const piN=id=>(DB.pilots.find(x=>x.pilotId===id)||{}).name||"";
   const iN=id=>id?((DB.instructors.find(x=>x.instructorId===id)||{}).name||""):"";
   const mkRes=(id,pid,plid,iid,d,h1,m1,h2,m2,reason,backup)=>{const s=at(d,h1,m1),e=at(d,h2,m2);return {reservationId:id,planeId:plid,planeName:pN(plid),planeColor:pC(plid),pilotId:pid,pilotName:piN(pid),instructorId:iid,instructorName:iN(iid),reason:reason||"",notes:"",statusId:1,bookingType:0,isReadOnly:false,isBackup:!!backup,start:s,end:e,duration:minutesBetween(s,e)};};
-  DB.reservations=[mkRes(5001,1,101,null,td,10,0,12,0,"Local training",false),
-    mkRes(5002,2,102,10,td+1,13,30,15,30,"Dual cross-country",false),
-    mkRes(5003,3,103,null,td+2,9,0,11,0,"Solo",false),
-    mkRes(5004,1,101,null,td+3,14,0,16,0,"Standby",true),
-    mkRes(5005,2,101,11,td-1,16,0,18,0,"IFR practice",false)];
+  DB.reservations=[
+    mkRes(5001,1,101,null,td,10,0,12,30,"Local VFR",false),
+    mkRes(5002,2,102,10,td,13,30,15,30,"Dual cross-country",false),
+    mkRes(5003,1,103,null,td+1,9,0,13,0,"EHLE – EHTE – EHLE",false),
+    mkRes(5004,3,101,11,td+1,14,0,16,0,"Night rating lesson",false),
+    mkRes(5005,1,102,null,td+2,11,0,15,0,"Trip to Texel",false),
+    mkRes(5006,2,103,null,td+3,9,30,11,30,"Solo circuits",false),
+    mkRes(5007,1,101,10,td+4,10,0,12,0,"Flight review",false),
+    mkRes(5008,3,102,null,td+4,13,0,15,0,"Standby",true),
+    mkRes(5009,1,101,null,td+6,8,30,17,0,"EHRD – EDWI – EHRD",false),
+    mkRes(5010,2,101,11,td-1,16,0,18,0,"IFR practice",false)];
   const mkLog=(id,pid,plid,from,to,d,bh1,bm1,bh2,bm2,land,ft,night,hs,he,ts,te,iid)=>{const bs=at(d,bh1,bm1),be=at(d,bh2,bm2),fs=new Date(bs.getTime()+6e5),fe=new Date(be.getTime()-6e5);return {entryId:id,planeId:plid,planeName:pN(plid),planeColor:pC(plid),pilotId:pid,pilotName:piN(pid),instructorId:iid||null,instructorName:iN(iid),customerId:null,customerName:"",from,to,flightType:ft,logbookType:1,blockStart:bs,blockEnd:be,flightStart:fs,flightEnd:fe,blockMin:minutesBetween(bs,be),flightMin:minutesBetween(fs,fe),landings:land,landingsEnd:0,night:!!night,hobbsStart:hs,hobbsEnd:he,tachoStart:ts,tachoEnd:te,notes:"",notesMaint:"",isReadOnly:false};};
-  DB.logbook=[mkLog(9001,1,101,"EHRD","EHRD",td-2,10,0,11,15,3,"VFR",false,1452.1,1456.2,1230.4,1234.5,null),
-    mkLog(9002,2,102,"EHRD","EHSE",td-5,13,0,14,30,1,"VFR",false,1099.9,1102.4,978.0,980.0,10),
-    mkLog(9003,1,103,"EHLE","EHLE",td-9,19,30,20,45,4,"NVFR",true,509.5,512.0,428.0,430.2,null),
-    mkLog(9004,3,101,"EHRD","EHGG",td-14,9,0,11,40,1,"IFR",false,1447.0,1452.1,1225.0,1230.4,11)];
+  DB.logbook=[
+    mkLog(9001,1,101,"EHRD","EHRD",td-1,10,0,11,15,3,"VFR",false,1455.0,1456.2,1233.5,1234.5,null),
+    mkLog(9002,2,101,"EHRD","EHGG",td-1,16,0,17,50,1,"IFR",false,1453.2,1455.0,1231.9,1233.5,11),
+    mkLog(9003,1,102,"EHRD","EHTX",td-3,9,30,10,25,1,"VFR",false,1100.2,1101.1,978.3,979.1,null),
+    mkLog(9004,1,102,"EHTX","EHRD",td-3,15,0,15,55,1,"VFR",false,1101.1,1102.0,979.1,980.0,null),
+    mkLog(9005,3,103,"EHLE","EHLE",td-4,18,30,19,45,5,"NVFR",true,510.8,512.0,429.1,430.2,10),
+    mkLog(9006,1,103,"EHLE","EHSE",td-6,11,0,12,10,1,"VFR",false,509.6,510.8,428.0,429.1,null),
+    mkLog(9007,2,102,"EHRD","EHRD",td-8,14,0,15,0,6,"VFR",false,1099.2,1100.2,977.4,978.3,10),
+    mkLog(9008,1,101,"EHRD","EBAW",td-10,9,0,10,5,1,"VFR",false,1452.1,1453.2,1230.9,1231.9,null)];
 }
 function setOnline(on){ ONLINE = on; updateSyncUI(); }
 
@@ -434,7 +445,7 @@ async function doLogin(){
   const base=DEFAULT_BASE;
   const errEl=document.getElementById("loginErr"); errEl.classList.remove("on");
   if(!u||!p){ showErr("Enter your username and password."); return; }
-  if(u==="test" && p==="test"){ loadDemo(); setOnline(true); save(); showApp(); renderAll(); toast("Demo mode — sample data, no server"); return; }
+  if(u==="test" && p==="test"){ loadDemo(); setOnline(true); save(); showApp(); renderAll(); return; }
   const btn=document.getElementById("loginBtn"); btn.disabled=true; btn.innerHTML='<span class="spin"></span>';
   DB.base=base;
   try{
@@ -489,7 +500,7 @@ function syncNow(silent){
 }
 async function doSync(silent){
   if(!DB.user){ return; }
-  if(DB.demo){ setOnline(true); renderAll(); if(!silent) toast("Demo mode — not connected to a server"); return; }
+  if(DB.demo){ setOnline(true); renderAll(); if(!silent) toast("Up to date"); return; }
   const pill=document.getElementById("syncPill"); if(pill){ document.getElementById("syncTxt").textContent="Syncing"; }
   LAST_ERR = "";
   try{
@@ -726,7 +737,8 @@ function openReservation(date, editId){
   if(!DB.planes.length){ toast("No aircraft loaded yet"); return; }
   const edit = editId!=null ? DB.reservations.find(x=>String(x.reservationId)===String(editId)) : null;
   if(edit) editId = edit.reservationId;
-  const start = edit?edit.start : date;
+  let start = edit?edit.start : new Date(date||Date.now());
+  if(!edit && start.getMinutes()%30){ start.setHours(start.getHours()+1,0,0,0); }  // new booking: start on the next full hour
   const end = edit?edit.end : new Date(start.getTime()+2*3600000);
   const planeId = edit?edit.planeId : DB.planes[0].planeId;
   const pilotId = edit?edit.pilotId : (DB.user.userId||DB.pilots[0]?.pilotId);
