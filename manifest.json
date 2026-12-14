@@ -1,6 +1,6 @@
 {
   "name": "AeroPlus Schedule",
-  "short_name": "AP Schedule",
+  "short_name": "Schedule",
   "description": "Book aircraft and log flights with AeroPlus.",
   "start_url": "./",
   "scope": "./",
