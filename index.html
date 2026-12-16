@@ -245,7 +245,6 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
   <!-- DOORS -->
   <div class="page" id="page-door">
     <div class="wrap">
-      <div class="banner warn hidden" id="doorNote">Your account has no access to AeroPlus right now. You can still lock doors here. Contact your club.</div>
       <div class="card"><h2>Doors</h2><div id="doorList"></div></div>
       <small class="hint" style="text-align:center">AeroPlus checks your account each time and keeps a record of who used which door.</small>
     </div>
@@ -298,7 +297,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-16 a";
+const APP_VERSION = "2026-12-16 b";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -416,7 +415,7 @@ function demoResponse(endpoint){
 function loadDemo(){
   const now=new Date(), Y=now.getFullYear(), M=now.getMonth(), td=now.getDate();
   const at=(d,h,mn)=>new Date(Y,M,d,h,mn);
-  applyDoorsOnly(); DB.demo=true; DB.base=DB.base||DEFAULT_BASE; DB.queue=[]; DB.lastSync=Date.now();
+  DB.demo=true; DB.base=DB.base||DEFAULT_BASE; DB.queue=[]; DB.lastSync=Date.now();
   SESSION_PW="test";
   DB.user={username:"sjoerdjan",firstName:"Sjoerd Jan",lastName:"ter Welle",userId:1,isAdmin:true,isPilot:true,isInstructor:false,isEngineer:false,isAccountant:false,taxiMinutes:0,
     flightTypes:[{value:"VFR",name:"VFR"},{value:"IFR",name:"IFR"},{value:"NVFR",name:"Night VFR"}],
@@ -470,18 +469,13 @@ async function doLogin(){
   try{
     const r = await API.call("userDetails", {}, {username:u,password:p});
     if(r && r.message){ throw new Error(r.message); }
-    DB.user = parseUser(r, u, p); applyDoorsOnly();
+    DB.user = parseUser(r, u, p);
     DB.user.pwHash = await pwHash(u,p);
     setPw(p, document.getElementById("lremember").checked);
     setOnline(true); save();
     showApp();
     await syncNow(true);
   }catch(e){
-    const lim = (isNetErr(e)||/HTTP 5|Bad response/.test(String(e.message))) ? null : await doorsOnlyUser(u,p);
-    if(lim){
-      startDoorsOnly(lim); setPw(p, document.getElementById("lremember").checked);
-      setOnline(true); save(); showApp(); renderAll(); go("door"); return;
-    }
     // Offline fallback: if we already have a cached session for this user, allow entry.
     const h = await pwHash(u,p);
     if(DB.user && DB.user.username===u && h && DB.user.pwHash===h && DB.planes.length){
@@ -528,13 +522,6 @@ async function doSync(silent){
   const pill=document.getElementById("syncPill"); if(pill){ document.getElementById("syncTxt").textContent="Syncing"; }
   LAST_ERR = "";
   try{
-    let me; try{ me = await API.call("userDetails"); }catch(e){ if(/HTTP 40[13]/.test(e.message)) me={message:e.message}; else throw e; }
-    if(me && me.message){   // refused: keep only the doors
-      const lim = await doorsOnlyUser(DB.user.username, getPw()||"");
-      if(lim){ const was=DB.user.doorsOnly; startDoorsOnly(lim); setOnline(true); save(); renderAll(); if(!was) go("door"); return; }
-      throw new Error(me.message);
-    }
-    if(DB.user.doorsOnly){ const h=await pwHash(DB.user.username,getPw()||""); DB.user=parseUser(me,DB.user.username); DB.user.pwHash=h; applyDoorsOnly(); }
     await flushQueue();
     DB.flightTypes = DB.user.flightTypes; DB.logbookTypes = DB.user.logbookTypes;
     // pilots -> planes(pilotid) -> instructors/customers(planeid)
@@ -1237,8 +1224,6 @@ function renderFleet(){
 
 /* ---------- Doors (Bold / LOQED, always through the AeroPlus server) ----------
    The server decides on every request whether this account may use the door.
-   Locking is always possible, also for a blocked account. Exception: Bold uses one and the same
-   activation for opening and locking, so someone who may not open locks it with the inside button.
    No lock keys or tokens in this app. Door commands are never queued or repeated,
    and door states are never saved on the device. */
 let DOORS = [], DOOR_BUSY = null, DOOR_MSG = {};
@@ -1251,17 +1236,6 @@ function demoDoors(){ return [
   {doorid:1,doorname:"Hangar 3",location:"EHRD",brand:"loqed",allowed:1,online:1,state:"locked"},
   {doorid:2,doorname:"Clubhouse",location:"EHRD",brand:"bold",allowed:1,online:1,state:"unknown"},
   {doorid:3,doorname:"Maintenance hangar",location:"EHLE",brand:"loqed",allowed:0,online:1,state:"locked",reason:"Only engineers can use this door."}].map(mapDoor); }
-/* A blocked account is refused by userDetails, but doorsList still answers so doors can be locked. */
-async function doorsOnlyUser(u,p){
-  try{ const r=await API.call("doorsList",{},{username:u,password:p},true);
-    if(!r||r.message) return null; const list=API.rows(r).map(mapDoor); if(!list.length) return null;
-    DOORS=list; return {username:u,firstName:"",lastName:"",userId:0,doorsOnly:true,flightTypes:[],logbookTypes:[]};
-  }catch(e){ return null; }
-}
-function startDoorsOnly(user){ DB.user=user; DB.planes=[];DB.pilots=[];DB.instructors=[];DB.customers=[];DB.reservations=[];DB.logbook=[]; applyDoorsOnly(); }
-function applyDoorsOnly(){ const on=!!(DB.user&&DB.user.doorsOnly);
-  document.querySelectorAll(".tab").forEach(t=>{ if(t.dataset.pg==="cal"||t.dataset.pg==="log"||t.dataset.pg==="fleet") t.classList.toggle("hidden",on); });
-  document.getElementById("doorNote").classList.toggle("hidden",!on); }
 async function loadDoors(){
   if(!DB.user) return;
   if(DB.demo){ renderDoors(); return; }
@@ -1280,25 +1254,23 @@ function doorStateText(d){
 }
 function renderDoors(){
   if(DB.user&&DB.demo&&!DOORS.length) DOORS=demoDoors();
-  const only=!!(DB.user&&DB.user.doorsOnly);
-  document.getElementById("tabDoor").classList.toggle("hidden",!DOORS.length&&!only);
-  if(!DOORS.length && !only && document.getElementById("page-door").classList.contains("on")) go("cal");
+  document.getElementById("tabDoor").classList.toggle("hidden",!DOORS.length);
+  if(!DOORS.length && document.getElementById("page-door").classList.contains("on")) go("cal");
   document.getElementById("doorList").innerHTML=DOORS.map(d=>{
-    const off=!d.online||!ONLINE||DOOR_BUSY, busy=c=>DOOR_BUSY===d.doorId+c, m=DOOR_MSG[d.doorId];
+    const off=!d.allowed||!d.online||!ONLINE||DOOR_BUSY, busy=c=>DOOR_BUSY===d.doorId+c, m=DOOR_MSG[d.doorId];
     const b=(c,label,cls)=>`<button class="btn ${cls}" ${off?"disabled":""} onclick="doorCmd(${d.doorId},'${c}')">${busy(c)?(c==="open"?"Opening…":"Locking…"):label}</button>`;
     return `<div class="door"><div class="door-h"><div class="door-i ${ONLINE?d.state:""}">${d.state==="open"?ICO_UNLOCK:ICO_LOCK}</div>
       <div><div class="t1">${esc(d.name)}</div><div class="t2">${d.location?esc(d.location)+" · ":""}${ONLINE?doorStateText(d):"No connection"}</div></div></div>
       ${d.allowed?`<div class="frow">${b("open","Open door","")}${b("lock","Lock door","sec")}</div>`
-        :`${d.brand==="bold"?"":b("lock","Lock door","sec")}<div class="banner warn">${esc(d.reason||"You can't open this door.")} ${d.brand==="bold"
-          ?"To lock it when you leave: press the button on the inside knob, close the door and turn the outside knob.":"You can still lock it."}</div>`}
-      ${m?`<div class="banner ${m.bad?"warn":"info"}" role="status">${esc(m.t)}</div>`:""}</div>`; }).join("")||'<div class="empty-state">The doors could not be loaded. Check your connection.</div>';
+        :`<div class="banner warn">${esc(d.reason||"You don't have access to this door.")}</div>`}
+      ${m?`<div class="banner ${m.bad?"warn":"info"}" role="status">${esc(m.t)}</div>`:""}</div>`; }).join("");
 }
 function confirmOpen(d){ return new Promise(res=>{
   window.__doorDone=v=>{ closeSheet(); res(v); };
   sheet(`<h3>Open ${esc(d.name)}?</h3><div class="sh-sub">Only open it when you are at the door.</div>
     <div class="frow"><button class="btn sec" onclick="__doorDone(false)">Cancel</button><button class="btn" onclick="__doorDone(true)">Open door</button></div>`); }); }
 async function doorCmd(id,cmd){
-  const d=DOORS.find(x=>x.doorId===id); if(!d||DOOR_BUSY||(!d.allowed&&(cmd!=="lock"||d.brand==="bold"))) return;
+  const d=DOORS.find(x=>x.doorId===id); if(!d||DOOR_BUSY) return;
   if(!ONLINE){ toast("You need a connection to use the doors"); return; }
   if(cmd==="open" && !(await confirmOpen(d))) return;
   if(DOOR_BUSY) return;
@@ -1379,7 +1351,7 @@ async function logout(){ if(!(await ask("Sign out?",DB.queue.length?"You have ch
   if(DB.demo){ DB.demo=false; DB.planes=[];DB.pilots=[];DB.instructors=[];DB.customers=[];DB.reservations=[];DB.logbook=[];DB.queue=[];DB.lastSync=null; }
   const lastUser=DB.user?DB.user.username:""; clearPw();
   DOORS=[]; DOOR_MSG={}; go("cal");
-  DB.user=null; applyDoorsOnly(); save(); document.getElementById("luser").value=DB.demo?"":lastUser; document.getElementById("app").classList.add("hidden"); document.getElementById("login").classList.remove("hidden");
+  DB.user=null; save(); document.getElementById("luser").value=DB.demo?"":lastUser; document.getElementById("app").classList.add("hidden"); document.getElementById("login").classList.remove("hidden");
   document.body.classList.remove("app"); document.getElementById("lpass").value=""; }
 
 /* ---------- UI state ---------- */
@@ -1428,7 +1400,7 @@ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostn
   window.addEventListener("online",()=>{ if(DB.user) syncNow(true); });
   window.addEventListener("offline",()=>setOnline(false));
   if(DB.user && DB.demo){ SESSION_PW="test"; }
-  if(DB.user && (DB.planes.length||DB.user.doorsOnly) && getPw()){ showApp(); applyDoorsOnly(); renderAll(); if(DB.user.doorsOnly) go("door"); if(DB.demo){ setOnline(true); } else { setOnline(navigator.onLine); if(navigator.onLine) syncNow(true); } }
+  if(DB.user && DB.planes.length && getPw()){ showApp(); renderAll(); if(DB.demo){ setOnline(true); } else { setOnline(navigator.onLine); if(navigator.onLine) syncNow(true); } }
   else if(DB.user){ document.getElementById("luser").value=DB.user.username||""; }
 })();
 </script>
