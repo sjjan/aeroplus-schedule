@@ -148,6 +148,13 @@ body.app{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.5}
 .kv{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid #eef1f6;font-size:14px}
 .kv:first-child{border-top:none}.kv .k{color:var(--muted)}.kv .v{font-weight:600;text-align:right}
+/* Doors */
+.door{border-top:1px solid #eef1f6;padding:14px 0}.door:first-child{border-top:none;padding-top:2px}.door:last-child{padding-bottom:0}
+.door-h{display:flex;align-items:center;gap:11px;margin-bottom:11px}
+.door-i{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none;background:#eef1f6;color:var(--muted)}
+.door-i.open{background:#fff4e0;color:var(--amber)}.door-i.locked{background:#e5f5ec;color:var(--ok)}
+.door-h .t1{font-size:15px;font-weight:600}.door-h .t2{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.4}
+.door .banner{margin:10px 0 0}
 .menu-drop{position:fixed;top:56px;right:12px;background:#fff;border-radius:14px;box-shadow:0 8px 32px rgba(39,49,191,.18);min-width:200px;overflow:hidden;z-index:300}
 .menu-bg{position:fixed;inset:0;z-index:299}
 .menu-item{display:flex;gap:12px;padding:13px 16px;font-size:15px;font-weight:500;cursor:pointer;border:none;background:none;width:100%;text-align:left;color:var(--ink)}
@@ -235,6 +242,14 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
     </div>
   </div>
 
+  <!-- DOORS -->
+  <div class="page" id="page-door">
+    <div class="wrap">
+      <div class="card"><h2>Doors</h2><div id="doorList"></div></div>
+      <small class="hint" style="text-align:center">AeroPlus checks your account each time and keeps a record of who used which door.</small>
+    </div>
+  </div>
+
   <!-- SETTINGS -->
   <div class="page" id="page-set">
     <div class="wrap">
@@ -262,6 +277,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
     <button class="tab on" data-pg="cal" onclick="go('cal')"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="lb">Calendar</span></button>
     <button class="tab" data-pg="log" onclick="go('log')"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M9 8h7M9 12h5"/></svg></span><span class="lb">Logbook</span></button>
     <button class="tab" data-pg="fleet" onclick="go('fleet')"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M21 15.5v-2l-8-5V4a1.5 1.5 0 0 0-3 0v4.5l-8 5v2l8-2.5V18l-2.5 2v1.5L11.5 20l4 1.5V20L13 18v-5z"/></svg></span><span class="lb">Fleet</span></button>
+    <button class="tab hidden" id="tabDoor" data-pg="door" onclick="go('door');loadDoors()"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17M14.5 12v1"/></svg></span><span class="lb">Doors</span></button>
     <button class="tab" data-pg="set" onclick="go('set')"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span><span class="lb">Settings</span></button>
   </div>
 </div>
@@ -281,7 +297,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-14 h";
+const APP_VERSION = "2026-12-16 a";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -366,16 +382,17 @@ function b64(s){ try{ return btoa(unescape(encodeURIComponent(s))); }catch(e){ r
 const API = {
   base(){ return DEFAULT_BASE; },
   creds(){ return DB.user ? {username:DB.user.username, password:getPw()||""} : {username:"",password:""}; },
-  async call(endpoint, params={}, creds){
+  async call(endpoint, params={}, creds, once){
     if(DB.demo) return demoResponse(endpoint, params);
     creds = creds || this.creds();
     const body = Object.assign({username:creds.username, password:creds.password}, params);
     const res = await fetch(this.base()+endpoint, {
       method:"POST",
       headers:{ "Content-Type":"application/json", "Authorization":"Basic "+b64(creds.username+":"+creds.password) },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: once ? AbortSignal.timeout(20000) : undefined
     });
-    if(res.status>=500 && !this._retry){ this._retry=true; try{ await new Promise(r=>setTimeout(r,700)); return await this.call(endpoint, params, creds); } finally{ this._retry=false; } }
+    if(res.status>=500 && !once && !this._retry){ this._retry=true; try{ await new Promise(r=>setTimeout(r,700)); return await this.call(endpoint, params, creds); } finally{ this._retry=false; } }
     if(!res.ok) throw new Error(res.status>=500?"the server had a temporary problem (HTTP "+res.status+")":"HTTP "+res.status);
     const txt = await res.text();
     let json; try{ json = JSON.parse(txt); }catch(e){ throw new Error("Bad response from server"); }
@@ -392,6 +409,7 @@ let DEMO_SEQ = 70000;
 function demoResponse(endpoint){
   if(endpoint==="reservationAdd") return {reservationid:++DEMO_SEQ, statusid:1, isbackup:0};
   if(endpoint==="logbookAdd") return {logbookid:++DEMO_SEQ};
+  if(endpoint==="doorCommand") return {ok:1};
   return {message:"OK"};
 }
 function loadDemo(){
@@ -436,7 +454,7 @@ function loadDemo(){
     mkLog(9007,2,102,"EHRD","EHRD",td-8,14,0,15,0,6,"VFR",false,1099.2,1100.2,977.4,978.3,10),
     mkLog(9008,1,101,"EHRD","EBAW",td-10,9,0,10,5,1,"VFR",false,1452.1,1453.2,1230.9,1231.9,null)];
 }
-function setOnline(on){ ONLINE = on; updateSyncUI(); }
+function setOnline(on){ ONLINE = on; updateSyncUI(); renderDoors(); }
 
 /* ---------- Login ---------- */
 async function doLogin(){
@@ -517,7 +535,7 @@ async function doSync(silent){
     }
     await loadReservations();
     await loadLogbook();
-    DB.lastSync = Date.now(); setOnline(true); save(); renderAll();
+    DB.lastSync = Date.now(); setOnline(true); save(); renderAll(); loadDoors();
     if(!silent) toast(LAST_ERR?"Synced, with a warning — see Settings":"Synced with AeroPlus");
   }catch(e){
     LAST_ERR = (isNetErr(e)?"No connection to the server":"Server: "+e.message)+" ("+timeStr(new Date())+")";
@@ -1204,6 +1222,80 @@ function renderFleet(){
   document.getElementById("instrList").innerHTML = DB.instructors.length?DB.instructors.map(i=>`<div class="row" style="cursor:default"><div class="meta"><div class="t1">${esc(i.name)}</div></div></div>`).join(""):'<div class="empty-state">No instructors.</div>';
 }
 
+/* ---------- Doors (Bold / LOQED, always through the AeroPlus server) ----------
+   The server decides on every request whether this account may use the door.
+   No lock keys or tokens in this app. Door commands are never queued or repeated,
+   and door states are never saved on the device. */
+let DOORS = [], DOOR_BUSY = null, DOOR_MSG = {};
+const ICO_LOCK='<svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>';
+const ICO_UNLOCK='<svg class="ico" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.7"/></svg>';
+function mapDoor(d){ const st=String(d.state||"").toLowerCase();
+  return {doorId:num(d.doorid), name:d.doorname||"Door", location:d.location||"", brand:String(d.brand||"").toLowerCase(),
+    allowed:+d.allowed===1, reason:d.reason||"", online:+d.online===1, state:(st==="open"||st==="locked")?st:"unknown"}; }
+function demoDoors(){ return [
+  {doorid:1,doorname:"Hangar 3",location:"EHRD",brand:"loqed",allowed:1,online:1,state:"locked"},
+  {doorid:2,doorname:"Clubhouse",location:"EHRD",brand:"bold",allowed:1,online:1,state:"unknown"},
+  {doorid:3,doorname:"Maintenance hangar",location:"EHLE",brand:"loqed",allowed:0,online:1,state:"locked",reason:"Only engineers can use this door."}].map(mapDoor); }
+async function loadDoors(){
+  if(!DB.user) return;
+  if(DB.demo){ renderDoors(); return; }
+  const who=DB.user.username;
+  try{
+    const r=await API.call("doorsList",{},null,true);
+    if(!DB.user||DB.user.username!==who||DB.demo) return;
+    if(r&&r.message) throw new Error(r.message);
+    DOORS=API.rows(r).map(mapDoor);
+  }catch(e){ DOORS.forEach(d=>d.state="unknown"); }   // server has no doors yet, or no connection
+  renderDoors();
+}
+function doorStateText(d){
+  if(!d.online) return "Lock is offline";
+  return d.state==="open"?"Unlocked":d.state==="locked"?"Locked":d.brand==="bold"?"Turn the knob by hand":"Status unknown";
+}
+function renderDoors(){
+  if(DB.user&&DB.demo&&!DOORS.length) DOORS=demoDoors();
+  document.getElementById("tabDoor").classList.toggle("hidden",!DOORS.length);
+  if(!DOORS.length && document.getElementById("page-door").classList.contains("on")) go("cal");
+  document.getElementById("doorList").innerHTML=DOORS.map(d=>{
+    const off=!d.allowed||!d.online||!ONLINE||DOOR_BUSY, busy=c=>DOOR_BUSY===d.doorId+c, m=DOOR_MSG[d.doorId];
+    const b=(c,label,cls)=>`<button class="btn ${cls}" ${off?"disabled":""} onclick="doorCmd(${d.doorId},'${c}')">${busy(c)?(c==="open"?"Opening…":"Locking…"):label}</button>`;
+    return `<div class="door"><div class="door-h"><div class="door-i ${ONLINE?d.state:""}">${d.state==="open"?ICO_UNLOCK:ICO_LOCK}</div>
+      <div><div class="t1">${esc(d.name)}</div><div class="t2">${d.location?esc(d.location)+" · ":""}${ONLINE?doorStateText(d):"No connection"}</div></div></div>
+      ${d.allowed?`<div class="frow">${b("open","Open door","")}${b("lock","Lock door","sec")}</div>`
+        :`<div class="banner warn">${esc(d.reason||"You don't have access to this door.")}</div>`}
+      ${m?`<div class="banner ${m.bad?"warn":"info"}" role="status">${esc(m.t)}</div>`:""}</div>`; }).join("");
+}
+function confirmOpen(d){ return new Promise(res=>{
+  window.__doorDone=v=>{ closeSheet(); res(v); };
+  sheet(`<h3>Open ${esc(d.name)}?</h3><div class="sh-sub">Only open it when you are at the door.</div>
+    <div class="frow"><button class="btn sec" onclick="__doorDone(false)">Cancel</button><button class="btn" onclick="__doorDone(true)">Open door</button></div>`); }); }
+async function doorCmd(id,cmd){
+  const d=DOORS.find(x=>x.doorId===id); if(!d||DOOR_BUSY) return;
+  if(!ONLINE){ toast("You need a connection to use the doors"); return; }
+  if(cmd==="open" && !(await confirmOpen(d))) return;
+  if(DOOR_BUSY) return;
+  DOOR_BUSY=id+cmd; DOOR_MSG={}; renderDoors();
+  try{
+    const r=await API.call("doorCommand",{doorid:String(id),command:cmd,requestid:uid()},null,true);
+    if(!r||+r.ok!==1){ DOOR_MSG[id]={bad:1,t:(r&&r.message)||"The door was not "+(cmd==="open"?"opened":"locked")+"."}; }
+    else if(d.brand==="bold"){ DOOR_MSG[id]={t:cmd==="open"?"The lock is active. Turn the knob to open the door.":"The lock is active. Close the door and turn the knob to lock it."}; }
+    else { const want=cmd==="open"?"open":"locked", ok=await waitForDoor(id,want);
+      DOOR_MSG[id]=ok?{t:cmd==="open"?"The door is unlocked.":"The door is locked."}
+        :{bad:1,t:"The command was sent, but the lock hasn't confirmed it. Check the door yourself."}; }
+  }catch(e){ DOOR_MSG[id]={bad:1,t:"No confirmation from the server. Check the door yourself before you try again."}; }
+  DOOR_BUSY=null; renderDoors();
+}
+async function waitForDoor(id,want){   // "sent" is not "locked": wait until the lock reports its state
+  for(let i=0;i<6;i++){
+    await new Promise(r=>setTimeout(r,DB.demo?700:1500));
+    if(DB.demo){ const d=DOORS.find(x=>x.doorId===id); if(d) d.state=want; return true; }
+    await loadDoors();
+    const d=DOORS.find(x=>x.doorId===id); if(!d) return false;
+    if(d.state===want) return true;
+  }
+  return false;
+}
+
 /* ---------- Settings ---------- */
 function toggleRound(){ DB.prefs=DB.prefs||{}; DB.prefs.round5=!DB.prefs.round5; save(); renderSettings(); }
 function renderSettings(){
@@ -1258,6 +1350,7 @@ let toastT; function toast(t){ const el=document.getElementById("toast"); el.tex
 async function logout(){ if(!(await ask("Sign out?",DB.queue.length?"You have changes that aren't synced yet. They stay on this device.":"You can sign in again at any time.","Sign out"))) return;
   if(DB.demo){ DB.demo=false; DB.planes=[];DB.pilots=[];DB.instructors=[];DB.customers=[];DB.reservations=[];DB.logbook=[];DB.queue=[];DB.lastSync=null; }
   const lastUser=DB.user?DB.user.username:""; clearPw();
+  DOORS=[]; DOOR_MSG={}; go("cal");
   DB.user=null; save(); document.getElementById("luser").value=DB.demo?"":lastUser; document.getElementById("app").classList.add("hidden"); document.getElementById("login").classList.remove("hidden");
   document.body.classList.remove("app"); document.getElementById("lpass").value=""; }
 
@@ -1269,7 +1362,7 @@ function updateSyncUI(){ const pill=document.getElementById("syncPill"); if(!pil
   const q=DB.queue.length?` <span class="qn">${DB.queue.length}</span>`:"";
   document.getElementById("syncTxt").innerHTML=(ONLINE?"Online":"Offline")+q;
 }
-function renderAll(){ fillFilters(); renderCal(); renderJournal(); renderFleet(); renderSettings(); updateSyncUI(); }
+function renderAll(){ fillFilters(); renderCal(); renderJournal(); renderFleet(); renderDoors(); renderSettings(); updateSyncUI(); }
 
 /* ---------- Updates + offline (service worker, same as AeroPlus Deco) ---------- */
 function showUpdateBar(worker){
