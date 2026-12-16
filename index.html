@@ -148,6 +148,14 @@ body.app{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.5}
 .kv{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid #eef1f6;font-size:14px}
 .kv:first-child{border-top:none}.kv .k{color:var(--muted)}.kv .v{font-weight:600;text-align:right}
+/* Account: balance and invoices */
+.bal{background:linear-gradient(150deg,#2731bf,#1b2bb0);color:#fff;border-radius:16px;padding:18px 16px;margin-bottom:14px}
+.bal .k{font-size:13px;opacity:.85}.bal .v{font-size:32px;font-weight:700;letter-spacing:-.02em;margin:3px 0 2px;font-variant-numeric:tabular-nums}.bal .n{font-size:12.5px;opacity:.85;line-height:1.45}
+.row .rt.amt{font-size:14.5px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.badge.pd{background:#e5f5ec;color:#1b7f48}
+.sum{display:flex;justify-content:space-between;border-top:1px solid var(--line);margin-top:2px;padding-top:12px;font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.more{display:block;width:100%;border:none;background:none;color:var(--blue);font-size:14px;font-weight:600;padding:13px 0 2px;cursor:pointer}
+.sect-h{font-size:17px;font-weight:700;margin:22px 4px 10px;letter-spacing:-.01em}
 /* Doors */
 .door{border-top:1px solid #eef1f6;padding:14px 0}.door:first-child{border-top:none;padding-top:2px}.door:last-child{padding-bottom:0}
 .door-h{display:flex;align-items:center;gap:11px;margin-bottom:11px}
@@ -253,8 +261,9 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
   <!-- SETTINGS -->
   <div class="page" id="page-set">
     <div class="wrap">
+      <div id="finMount"></div>
       <div class="card">
-        <h2>Account</h2>
+        <h2>Profile</h2>
         <div id="acctInfo"></div>
       </div>
       <div class="card">
@@ -278,7 +287,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
     <button class="tab" data-pg="log" onclick="go('log')"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M9 8h7M9 12h5"/></svg></span><span class="lb">Logbook</span></button>
     <button class="tab" data-pg="fleet" onclick="go('fleet')"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M21 15.5v-2l-8-5V4a1.5 1.5 0 0 0-3 0v4.5l-8 5v2l8-2.5V18l-2.5 2v1.5L11.5 20l4 1.5V20L13 18v-5z"/></svg></span><span class="lb">Fleet</span></button>
     <button class="tab hidden" id="tabDoor" data-pg="door" onclick="go('door');loadDoors()"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17M14.5 12v1"/></svg></span><span class="lb">Doors</span></button>
-    <button class="tab" data-pg="set" onclick="go('set')"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span><span class="lb">Settings</span></button>
+    <button class="tab" data-pg="set" onclick="go('set');loadFinance()"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.6-4 3.6-6 7.5-6s6.9 2 7.5 6"/></svg></span><span class="lb">Account</span></button>
   </div>
 </div>
 
@@ -297,7 +306,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-16 b";
+const APP_VERSION = "2026-12-16 c";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -535,8 +544,8 @@ async function doSync(silent){
     }
     await loadReservations();
     await loadLogbook();
-    DB.lastSync = Date.now(); setOnline(true); save(); renderAll(); loadDoors();
-    if(!silent) toast(LAST_ERR?"Synced, with a warning — see Settings":"Synced with AeroPlus");
+    DB.lastSync = Date.now(); setOnline(true); save(); renderAll(); loadDoors(); loadFinance();
+    if(!silent) toast(LAST_ERR?"Synced, with a warning — see Account":"Synced with AeroPlus");
   }catch(e){
     LAST_ERR = (isNetErr(e)?"No connection to the server":"Server: "+e.message)+" ("+timeStr(new Date())+")";
     setOnline(!isNetErr(e) && ONLINE); save(); renderAll();
@@ -1296,6 +1305,94 @@ async function waitForDoor(id,want){   // "sent" is not "locked": wait until the
   return false;
 }
 
+/* ---------- Balance and invoices (read only) ----------
+   Everything comes from the AeroPlus server, which only returns the member's own data.
+   Amounts are kept in memory and are never saved on the device. */
+let FIN = null, FIN_ALL = {items:false, inv:false}, PDF_FILE = null;
+const money = v => { try{ return new Intl.NumberFormat(LOCALE,{style:"currency",currency:(FIN&&FIN.currency)||"EUR"}).format(v); }catch(e){ return "€ "+Number(v).toFixed(2); } };
+function mapFinance(inv, items){
+  return {showBalance:+inv.showbalance===1, toPay:num(inv.topay), currency:inv.currency||"EUR", updated:pDateTime(inv.updated), nightly:+inv.nightly===1,
+    invoices:API.rows(inv).map(d=>({id:num(d.invoiceid), number:String(d.invoicenumber||""), date:pDateTime(d.invoicedate), due:pDateTime(d.duedate), amount:num(d.amount)||0, status:String(d.status||"").toLowerCase(), pdf:+d.haspdf===1})),
+    items:API.rows(items).map(d=>({date:pDateTime(d.itemdate), text:d.description||"Item", plane:d.planename||"", time:d.duration||"", amount:num(d.amount)||0}))};
+}
+async function loadFinance(){
+  if(!DB.user) return;
+  if(DB.demo){ renderFinance(); return; }
+  const who=DB.user.username;
+  try{
+    const [inv,items]=await Promise.all([API.call("invoicesList",{},null,true), API.call("invoiceItems",{},null,true)]);
+    if(!DB.user||DB.user.username!==who||DB.demo) return;
+    if(!inv||inv.message||+inv.enabled!==1||!items||items.message) FIN=null; else FIN=mapFinance(inv,items);
+  }catch(e){ FIN=null; }          // the server has no invoice functions yet, or no connection
+  renderFinance();
+}
+function demoFinance(){
+  const now=new Date(), d=(n,h,m)=>fmtApiDateTime(new Date(now.getFullYear(),now.getMonth(),now.getDate()-n,h||0,m||0));
+  const inv=(i,id,no,ago,amt,st)=>({invoiceid:id,invoicenumber:no,invoicedate:d(ago),duedate:d(ago-14),amount:amt,status:st,haspdf:1});
+  const it=(ago,t,pl,du,a)=>({itemdate:d(ago),description:t,planename:pl,duration:du,amount:a});
+  return mapFinance({enabled:1,showbalance:1,topay:342.5,currency:"EUR",nightly:1,updated:d(0,2,0),
+    row_1:inv(1,71,"2026-0412",9,342.5,"open"), row_2:inv(2,66,"2026-0377",38,287.25,"paid"), row_3:inv(3,58,"2026-0331",69,415,"paid"),
+    row_4:inv(4,51,"2026-0296",99,198.75,"paid"), row_5:inv(5,44,"2026-0251",130,356.4,"paid"), row_6:inv(6,37,"2026-0208",161,264,"paid")},
+   {row_1:it(1,"Flight EHRD – EHRD","PH-AVA","1:15",206.25), row_2:it(3,"Flight EHTX – EHRD","PH-DEC","0:55",160.42), row_3:it(3,"Flight EHRD – EHTX","PH-DEC","0:55",160.42),
+    row_4:it(3,"Landing fee Texel","PH-DEC","",17.5), row_5:it(6,"Fuel paid by pilot","PH-SUN","",-64.3)});
+}
+function invBadge(v){
+  if(v.status==="paid") return '<span class="badge pd">Paid</span>';
+  if(v.status!=="open") return "";
+  return v.due&&v.due<new Date(new Date().setHours(0,0,0,0))?'<span class="badge un">Overdue</span>':'<span class="badge bk">Open</span>';
+}
+function renderFinance(){
+  if(DB.user&&DB.demo&&!FIN) FIN=demoFinance();
+  const el=document.getElementById("finMount"); if(!FIN){ el.innerHTML=""; return; }
+  const items=FIN_ALL.items?FIN.items:FIN.items.slice(0,4), invs=FIN_ALL.inv?FIN.invoices:FIN.invoices.slice(0,4);
+  const p=FIN.toPay, open=FIN.invoices.filter(v=>v.status==="open").length;
+  const more=(k,n)=>`<button class="more" onclick="FIN_ALL.${k}=!FIN_ALL.${k};renderFinance()">${FIN_ALL[k]?"Show less":"Show all "+n}</button>`;
+  el.innerHTML=`${FIN.showBalance&&p!=null?`<div class="bal"><div class="k">${p>0.004?"To pay":p<-0.004?"In credit":"Balance"}</div><div class="v">${money(Math.abs(p))}</div>
+      <div class="n">${p>0.004?(open?open+(open===1?" open invoice":" open invoices"):"Open invoices"):p<-0.004?"Used for your next invoices":"Everything is paid"}${FIN.nightly?". Payments are updated every night"+(FIN.updated?", last on "+fmtDate(FIN.updated):"")+".":""}</div></div>`:""}
+    <div class="card"><h2>Not yet invoiced <span class="sect-tag">${FIN.items.length||""}</span></h2>
+      ${items.length?items.map(i=>`<div class="row" style="cursor:default"><div class="meta"><div class="t1">${esc(i.text)}</div><div class="t2">${[i.date?fmtDate(i.date):"",esc(i.plane),esc(i.time)].filter(Boolean).join(" · ")}</div></div><div class="rt amt">${money(i.amount)}</div></div>`).join("")
+        :'<div class="empty-state">Nothing waiting to be invoiced.</div>'}
+      ${FIN.items.length>4?more("items",FIN.items.length):""}
+      ${FIN.items.length?`<div class="sum"><span>Total</span><span>${money(FIN.items.reduce((a,b)=>a+Math.round(b.amount*100),0)/100)}</span></div>`:""}</div>
+    <div class="card"><h2>Invoices <span class="sect-tag">${FIN.invoices.length||""}</span></h2>
+      ${invs.length?invs.map(v=>`<div class="row" role="button" onclick="viewInvoice(${v.id})"><div class="meta"><div class="t1">${esc(v.number||"Invoice")}${invBadge(v)}</div><div class="t2">${v.date?fmtDate(v.date):""}</div></div><div class="rt amt">${money(v.amount)}</div></div>`).join("")
+        :'<div class="empty-state">No invoices yet.</div>'}
+      ${FIN.invoices.length>4?more("inv",FIN.invoices.length):""}</div>
+    <div class="sect-h" id="setHead">Settings</div>`;
+}
+function openSettings(){ go("set"); loadFinance(); const h=document.getElementById("setHead"); if(h) window.scrollTo(0,h.getBoundingClientRect().top+window.scrollY-document.querySelector(".hdr").offsetHeight-6); }
+async function viewInvoice(id){
+  const v=FIN&&FIN.invoices.find(x=>x.id===id); if(!v) return; PDF_FILE=null;
+  sheet(`<h3>Invoice ${esc(v.number)}</h3><div class="card" style="margin-top:12px">
+      <div class="kv"><span class="k">Amount</span><span class="v">${money(v.amount)}</span></div>
+      <div class="kv"><span class="k">Invoice date</span><span class="v">${v.date?fmtDate(v.date):"—"}</span></div>
+      ${v.due?`<div class="kv"><span class="k">Due date</span><span class="v">${fmtDate(v.due)}</span></div>`:""}
+      ${invBadge(v)?`<div class="kv"><span class="k">Status</span><span class="v">${invBadge(v)}</span></div>`:""}</div>
+    ${v.pdf?'<button class="btn" id="pdfBtn" disabled onclick="openPdf()">Loading PDF…</button>':""}<div class="form-err" id="pdfErr" style="margin-top:12px"></div>`);
+  if(!v.pdf) return;
+  const btn=document.getElementById("pdfBtn");
+  try{
+    let data; if(DB.demo) data=demoPdf(v);
+    else { const r=await API.call("invoicePdf",{invoiceid:String(id)},null,true); if(!r||!r.pdf) throw new Error((r&&r.message)||"no pdf"); data=atob(r.pdf); }
+    if(!btn.isConnected) return;                       // another invoice was opened meanwhile
+    PDF_FILE=new File([Uint8Array.from(data,c=>c.charCodeAt(0))],"Invoice "+v.number.replace(/[^\w.-]/g,"_")+".pdf",{type:"application/pdf"});
+    btn.disabled=false; btn.textContent="Open PDF";
+  }catch(e){ if(!btn.isConnected) return; btn.remove(); const x=document.getElementById("pdfErr"); x.textContent="The PDF could not be loaded. Try again later."; x.classList.add("on"); }
+}
+async function openPdf(){
+  if(!PDF_FILE) return;
+  const touch=navigator.maxTouchPoints>1;              // phones: the share sheet shows, saves and prints PDFs, also in home-screen apps
+  if(touch&&navigator.canShare&&navigator.canShare({files:[PDF_FILE]})){ try{ await navigator.share({files:[PDF_FILE]}); return; }catch(e){ if(e.name==="AbortError") return; } }
+  const u=URL.createObjectURL(PDF_FILE), a=document.createElement("a"); a.href=u; a.target="_blank"; a.rel="noopener"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),60000);
+}
+function demoPdf(v){
+  const t=["AeroPlus sample invoice "+v.number,"Date: "+fmtDate(v.date),"Amount: EUR "+v.amount.toFixed(2),"Sample data from the demo login. This is not a real invoice."];
+  const c="BT /F1 16 Tf 60 770 Td 26 TL "+t.map(x=>"("+x.replace(/[()\\]/g,"")+") Tj T*").join(" ")+" ET";
+  const o=["<</Type/Catalog/Pages 2 0 R>>","<</Type/Pages/Kids[3 0 R]/Count 1>>","<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>","<</Length "+c.length+">>\nstream\n"+c+"\nendstream","<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
+  let out="%PDF-1.4\n"; const pos=o.map((x,i)=>{ const at=out.length; out+=(i+1)+" 0 obj\n"+x+"\nendobj\n"; return at; });
+  const x=out.length; return out+"xref\n0 6\n0000000000 65535 f \n"+pos.map(n=>String(n).padStart(10,"0")+" 00000 n \n").join("")+"trailer<</Size 6/Root 1 0 R>>\nstartxref\n"+x+"\n%%EOF";
+}
+
 /* ---------- Settings ---------- */
 function toggleRound(){ DB.prefs=DB.prefs||{}; DB.prefs.round5=!DB.prefs.round5; save(); renderSettings(); }
 function renderSettings(){
@@ -1331,7 +1428,7 @@ function toggleMenu(){ const m=document.getElementById("menuMount");
   if(m.innerHTML){ m.innerHTML=""; return; }
   m.innerHTML=`<div class="menu-bg" onclick="toggleMenu()"></div><div class="menu-drop">
     <button class="menu-item" onclick="toggleMenu();syncNow()">↻ Sync now</button>
-    <button class="menu-item" onclick="toggleMenu();go('set')">⚙︎ Settings</button>
+    <button class="menu-item" onclick="toggleMenu();openSettings()">⚙︎ Settings</button>
     <button class="menu-item" onclick="toggleMenu();logout()">⎋ Sign out</button></div>`;
 }
 function sheet(html){ document.getElementById("sheetMount").innerHTML=`<div class="sheet-bg" onclick="if(event.target===this)closeSheet()"><div class="sheet"><div class="grab"></div><button class="sheet-x" aria-label="Close" onclick="closeSheet()">×</button>${html}</div></div>`; }
@@ -1350,7 +1447,7 @@ let toastT; function toast(t){ const el=document.getElementById("toast"); el.tex
 async function logout(){ if(!(await ask("Sign out?",DB.queue.length?"You have changes that aren't synced yet. They stay on this device.":"You can sign in again at any time.","Sign out"))) return;
   if(DB.demo){ DB.demo=false; DB.planes=[];DB.pilots=[];DB.instructors=[];DB.customers=[];DB.reservations=[];DB.logbook=[];DB.queue=[];DB.lastSync=null; }
   const lastUser=DB.user?DB.user.username:""; clearPw();
-  DOORS=[]; DOOR_MSG={}; go("cal");
+  DOORS=[]; DOOR_MSG={}; FIN=null; FIN_ALL={items:false,inv:false}; PDF_FILE=null; renderFinance(); go("cal");
   DB.user=null; save(); document.getElementById("luser").value=DB.demo?"":lastUser; document.getElementById("app").classList.add("hidden"); document.getElementById("login").classList.remove("hidden");
   document.body.classList.remove("app"); document.getElementById("lpass").value=""; }
 
@@ -1362,7 +1459,7 @@ function updateSyncUI(){ const pill=document.getElementById("syncPill"); if(!pil
   const q=DB.queue.length?` <span class="qn">${DB.queue.length}</span>`:"";
   document.getElementById("syncTxt").innerHTML=(ONLINE?"Online":"Offline")+q;
 }
-function renderAll(){ fillFilters(); renderCal(); renderJournal(); renderFleet(); renderDoors(); renderSettings(); updateSyncUI(); }
+function renderAll(){ fillFilters(); renderCal(); renderJournal(); renderFleet(); renderDoors(); renderFinance(); renderSettings(); updateSyncUI(); }
 
 /* ---------- Updates + offline (service worker, same as AeroPlus Deco) ---------- */
 function showUpdateBar(worker){
