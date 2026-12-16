@@ -326,7 +326,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-16 d";
+const APP_VERSION = "2026-12-16 e";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -1361,13 +1361,19 @@ function invBadge(v){
   if(v.status!=="open") return "";
   return v.due&&v.due<new Date(new Date().setHours(0,0,0,0))?'<span class="badge un">Overdue</span>':'<span class="badge bk">Open</span>';
 }
+/* Short version of a list: the first four, plus every credit further down, because a hidden credit makes
+   the total look wrong. A single hidden line is simply shown. */
+function finShort(a){
+  const s=a.filter((x,i)=>i<4||x.amount<0);
+  return a.length-s.length>1?s:a;
+}
 function renderFinance(){
   if(DB.user&&DB.demo&&!FIN) FIN=demoFinance();
   const el=document.getElementById("finMount"), link=document.getElementById("finLink");
   if(!FIN){ el.innerHTML=link.innerHTML=""; if(document.getElementById("page-fin").classList.contains("on")) go("set"); return; }
   link.innerHTML=`<div class="card" style="padding-top:6px;padding-bottom:6px"><div class="row" role="button" onclick="go('fin')"><div class="meta"><div class="t1">Balance and invoices</div>
     <div class="t2">${FIN.showBalance&&FIN.toPay!=null?(FIN.toPay>0.004?money(FIN.toPay)+" to pay":FIN.toPay<-0.004?money(-FIN.toPay)+" in credit":"Everything is paid"):"Your invoices and items to be invoiced"}</div></div><div class="rt" style="font-size:22px">›</div></div></div>`;
-  const items=FIN_ALL.items?FIN.items:FIN.items.slice(0,4), invs=FIN_ALL.inv?FIN.invoices:FIN.invoices.slice(0,4);
+  const sItems=finShort(FIN.items), sInvs=finShort(FIN.invoices), items=FIN_ALL.items?FIN.items:sItems, invs=FIN_ALL.inv?FIN.invoices:sInvs;
   const p=FIN.toPay, open=FIN.invoices.filter(v=>v.status==="open").length;
   const more=(k,n)=>`<button class="more" onclick="FIN_ALL.${k}=!FIN_ALL.${k};renderFinance()">${FIN_ALL[k]?"Show less":"Show all "+n}</button>`;
   el.innerHTML=`${FIN.showBalance&&p!=null?`<div class="bal"><div class="k">${p>0.004?"To pay":p<-0.004?"In credit":"Balance"}</div><div class="v">${money(Math.abs(p))}</div>
@@ -1375,12 +1381,12 @@ function renderFinance(){
     <div class="card"><h2>Not yet invoiced <span class="sect-tag">${FIN.items.length||""}</span></h2>
       ${items.length?items.map(i=>`<div class="row" style="cursor:default"><div class="meta"><div class="t1">${esc(i.text)}</div><div class="t2">${[i.date?fmtDate(i.date):"",esc(i.plane),esc(i.time)].filter(Boolean).join(" · ")}</div></div><div class="rt amt">${money(i.amount)}</div></div>`).join("")
         :'<div class="empty-state">Nothing waiting to be invoiced.</div>'}
-      ${FIN.items.length>4?more("items",FIN.items.length):""}
+      ${FIN.items.length>sItems.length?more("items",FIN.items.length):""}
       ${FIN.items.length?`<div class="sum"><span>Total</span><span>${money(FIN.items.reduce((a,b)=>a+Math.round(b.amount*100),0)/100)}</span></div>`:""}</div>
     <div class="card"><h2>Invoices <span class="sect-tag">${FIN.invoices.length||""}</span></h2>
       ${invs.length?invs.map(v=>`<div class="row" role="button" onclick="viewInvoice(${v.id})"><div class="meta"><div class="t1">${esc(v.number||"Invoice")}${invBadge(v)}</div><div class="t2">${v.date?fmtDate(v.date):""}</div></div><div class="rt amt">${money(v.amount)}</div></div>`).join("")
         :'<div class="empty-state">No invoices yet.</div>'}
-      ${FIN.invoices.length>4?more("inv",FIN.invoices.length):""}</div>`;
+      ${FIN.invoices.length>sInvs.length?more("inv",FIN.invoices.length):""}</div>`;
 }
 async function viewInvoice(id){
   const v=FIN&&FIN.invoices.find(x=>x.id===id); if(!v) return; PDF_FILE=null;
