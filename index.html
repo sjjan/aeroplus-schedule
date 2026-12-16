@@ -157,6 +157,16 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
 .more{display:block;width:100%;border:none;background:none;color:var(--blue);font-size:14px;font-weight:600;padding:13px 0 2px;cursor:pointer}
 .back{border:none;background:none;color:var(--blue);font-size:15px;font-weight:600;padding:6px 12px 12px 4px;margin-top:-4px;cursor:pointer}
 .sect-h{font-size:17px;font-weight:700;margin:22px 4px 10px;letter-spacing:-.01em}
+/* PDF viewer */
+.pdfv{position:fixed;inset:0;z-index:400;background:#dfe4ee;display:flex;flex-direction:column}
+.pdfv-h{flex:none;display:flex;align-items:center;gap:8px;background:#fff;border-bottom:1px solid var(--line);padding:calc(8px + env(safe-area-inset-top) + var(--edge,0px)) 10px 8px;background-image:linear-gradient(90deg,#2731bf,#1b2bb0);background-size:100% calc(env(safe-area-inset-top) + var(--edge,0px));background-repeat:no-repeat}
+.pdfv-h b{flex:1;min-width:0;text-align:center;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdfv-h button{border:none;background:none;color:var(--blue);font-size:15.5px;font-weight:600;min-width:64px;min-height:44px;padding:0 8px;cursor:pointer}
+.pdfv-h button:last-child{text-align:right}.pdfv-h button:first-child{text-align:left}
+.pdfv-b{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 12px calc(20px + env(safe-area-inset-bottom))}
+.pdfv-b canvas{display:block;width:100%;max-width:900px;height:auto;margin:0 auto 12px;background:#fff;border-radius:3px;box-shadow:0 1px 6px rgba(20,30,80,.18);cursor:zoom-in}
+.pdfv-b.zoom canvas{width:220%;max-width:none;cursor:zoom-out}
+.pdfv-b p{text-align:center;color:var(--muted);font-size:14px;padding:30px 16px;line-height:1.6}
 /* Doors */
 .door{border-top:1px solid #eef1f6;padding:14px 0}.door:first-child{border-top:none;padding-top:2px}.door:last-child{padding-bottom:0}
 .door-h{display:flex;align-items:center;gap:11px;margin-bottom:11px}
@@ -316,7 +326,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
    ==================================================================== */
 
 const DEFAULT_BASE = "https://staging.aeroplus.nl/AeroPlus/servoy-service/rest_ws/AeroPlusAPI/";
-const APP_VERSION = "2026-12-16 c";
+const APP_VERSION = "2026-12-16 d";
 const LS = "aeroplus_schedule_v2";
 const uid = () => "tmp_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const pad = n => String(n).padStart(2,"0");
@@ -1390,18 +1400,54 @@ async function viewInvoice(id){
     btn.disabled=false; btn.textContent="Open PDF";
   }catch(e){ if(!btn.isConnected) return; btn.remove(); const x=document.getElementById("pdfErr"); x.textContent="The PDF could not be loaded. Try again later."; x.classList.add("on"); }
 }
+/* Shows the PDF inside the app. A home-screen app on the iPhone can't open a PDF itself, so pdf.js draws
+   the pages. The library is only loaded the first time an invoice is opened. */
+let PDFJS=null;
 async function openPdf(){
   if(!PDF_FILE) return;
-  const touch=navigator.maxTouchPoints>1;              // phones: the share sheet shows, saves and prints PDFs, also in home-screen apps
-  if(touch&&navigator.canShare&&navigator.canShare({files:[PDF_FILE]})){ try{ await navigator.share({files:[PDF_FILE]}); return; }catch(e){ if(e.name==="AbortError") return; } }
-  const u=URL.createObjectURL(PDF_FILE), a=document.createElement("a"); a.href=u; a.target="_blank"; a.rel="noopener"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),60000);
+  const file=PDF_FILE, v=document.createElement("div"), touch=navigator.maxTouchPoints>1;
+  const canShare=touch&&navigator.canShare&&navigator.canShare({files:[file]});
+  v.className="pdfv"; v.id="pdfView"; v.setAttribute("role","dialog"); v.setAttribute("aria-label",file.name);
+  v.innerHTML=`<div class="pdfv-h"><button>Close</button><b>${esc(file.name.replace(/\.pdf$/,""))}</b><button>${canShare?"Share":"Save"}</button></div><div class="pdfv-b"><p>Opening invoice…</p></div>`;
+  closePdf(); document.body.appendChild(v); document.body.style.overflow="hidden";
+  const [close,share]=v.querySelectorAll("button"), body=v.querySelector(".pdfv-b");
+  close.onclick=closePdf; share.onclick=()=>savePdf(file,canShare); close.focus();
+  let doc;
+  try{
+    if(!PDFJS){ PDFJS=await import("./pdfjs/pdf.min.mjs"); PDFJS.GlobalWorkerOptions.workerSrc=new URL("pdfjs/pdf.worker.min.mjs",document.baseURI).href; }
+    doc=await PDFJS.getDocument({data:new Uint8Array(await file.arrayBuffer()), standardFontDataUrl:new URL("pdfjs/standard_fonts/",document.baseURI).href, isEvalSupported:false}).promise;
+    body.innerHTML="";
+    for(let n=1;n<=doc.numPages&&v.isConnected;n++){
+      const page=await doc.getPage(n), w1=page.getViewport({scale:1}).width;
+      const px=Math.min(2000,Math.max(1200,body.clientWidth*(window.devicePixelRatio||1)*1.5));   // sharp, also when zoomed in
+      const vp=page.getViewport({scale:px/w1}), c=document.createElement("canvas");
+      c.width=Math.round(vp.width); c.height=Math.round(vp.height); c.setAttribute("role","img"); c.setAttribute("aria-label","Page "+n+" of "+doc.numPages);
+      c.onclick=e=>{ const fx=e.offsetX/c.clientWidth, fy=e.offsetY/c.clientHeight; body.classList.toggle("zoom");
+        body.scrollLeft=c.offsetLeft-body.offsetLeft+fx*c.clientWidth-body.clientWidth/2; body.scrollTop=c.offsetTop-body.offsetTop+fy*c.clientHeight-body.clientHeight/2; };
+      body.appendChild(c); await page.render({canvasContext:c.getContext("2d"),canvas:c,viewport:vp}).promise;
+    }
+  }catch(e){ if(v.isConnected) body.innerHTML=`<p>The invoice can't be shown here. Tap ${canShare?"Share":"Save"} to open it in another app.</p>`; }
+  finally{ if(doc) doc.loadingTask.destroy(); }
+}
+function closePdf(){ const v=document.getElementById("pdfView"); if(v) v.remove(); document.body.style.overflow=""; }
+async function savePdf(file,canShare){
+  if(canShare){ try{ await navigator.share({files:[file]}); }catch(e){} return; }
+  const u=URL.createObjectURL(file), a=document.createElement("a"); a.href=u; a.download=file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),60000);
 }
 function demoPdf(v){
-  const t=["AeroPlus sample invoice "+v.number,"Date: "+fmtDate(v.date),"Amount: EUR "+v.amount.toFixed(2),"Sample data from the demo login. This is not a real invoice."];
-  const c="BT /F1 16 Tf 60 770 Td 26 TL "+t.map(x=>"("+x.replace(/[()\\]/g,"")+") Tj T*").join(" ")+" ET";
-  const o=["<</Type/Catalog/Pages 2 0 R>>","<</Type/Pages/Kids[3 0 R]/Count 1>>","<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>","<</Length "+c.length+">>\nstream\n"+c+"\nendstream","<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"];
-  let out="%PDF-1.4\n"; const pos=o.map((x,i)=>{ const at=out.length; out+=(i+1)+" 0 obj\n"+x+"\nendobj\n"; return at; });
-  const x=out.length; return out+"xref\n0 6\n0000000000 65535 f \n"+pos.map(n=>String(n).padStart(10,"0")+" 00000 n \n").join("")+"trailer<</Size 6/Root 1 0 R>>\nstartxref\n"+x+"\n%%EOF";
+  const out=[], t=(x,y,size,str,b)=>out.push(`BT /${b?"F2":"F1"} ${size} Tf ${x} ${y} Td (${String(str).replace(/[()\\]/g,"")}) Tj ET`), line=y=>out.push(`0.8 G 60 ${y} m 535 ${y} l S`);
+  const eur=n=>"EUR "+n.toFixed(2), net=Math.round(v.amount/1.21*100)/100, flight=Math.round(net*80)/100;
+  t(60,770,22,"INVOICE",1); t(380,774,12,"Aeroclub Sample",1); t(380,758,10,"Rotterdam Airport"); t(380,744,10,"The Netherlands");
+  t(60,715,10,"Invoice number"); t(170,715,10,v.number,1); t(60,699,10,"Invoice date"); t(170,699,10,fmtDate(v.date)); t(60,683,10,"Due date"); t(170,683,10,v.due?fmtDate(v.due):"-");
+  t(60,650,10,"To"); t(170,650,10,((DB.user.firstName||"")+" "+(DB.user.lastName||"")).trim());
+  t(60,605,10,"Description",1); t(450,605,10,"Amount",1); line(597);
+  t(60,578,10,"Flying hours PH-AVA"); t(450,578,10,eur(flight)); t(60,558,10,"Landing fees and other items"); t(450,558,10,eur(net-flight)); line(544);
+  t(330,524,10,"Total excl. VAT"); t(450,524,10,eur(net)); t(330,506,10,"VAT 21%"); t(450,506,10,eur(v.amount-net)); t(330,484,12,"Total",1); t(450,484,12,eur(v.amount),1);
+  t(60,60,9,"Sample data from the AeroPlus demo login. This is not a real invoice.");
+  const c=out.join("\n");
+  const o=["<</Type/Catalog/Pages 2 0 R>>","<</Type/Pages/Kids[3 0 R]/Count 1>>","<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R>>>>>>","<</Length "+c.length+">>\nstream\n"+c+"\nendstream","<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>","<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold>>"];
+  let f="%PDF-1.4\n"; const pos=o.map((x,i)=>{ const at=f.length; f+=(i+1)+" 0 obj\n"+x+"\nendobj\n"; return at; });
+  const x=f.length; return f+"xref\n0 7\n0000000000 65535 f \n"+pos.map(n=>String(n).padStart(10,"0")+" 00000 n \n").join("")+"trailer<</Size 7/Root 1 0 R>>\nstartxref\n"+x+"\n%%EOF";
 }
 
 /* ---------- Settings ---------- */
@@ -1458,7 +1504,7 @@ let toastT; function toast(t){ const el=document.getElementById("toast"); el.tex
 async function logout(){ if(!(await ask("Sign out?",DB.queue.length?"You have changes that aren't synced yet. They stay on this device.":"You can sign in again at any time.","Sign out"))) return;
   if(DB.demo){ DB.demo=false; DB.planes=[];DB.pilots=[];DB.instructors=[];DB.customers=[];DB.reservations=[];DB.logbook=[];DB.queue=[];DB.lastSync=null; }
   const lastUser=DB.user?DB.user.username:""; clearPw();
-  DOORS=[]; DOOR_MSG={}; FIN=null; FIN_ALL={items:false,inv:false}; PDF_FILE=null; renderFinance(); go("cal");
+  DOORS=[]; DOOR_MSG={}; FIN=null; FIN_ALL={items:false,inv:false}; PDF_FILE=null; closePdf(); renderFinance(); go("cal");
   DB.user=null; save(); document.getElementById("luser").value=DB.demo?"":lastUser; document.getElementById("app").classList.add("hidden"); document.getElementById("login").classList.remove("hidden");
   document.body.classList.remove("app"); document.getElementById("lpass").value=""; }
 
