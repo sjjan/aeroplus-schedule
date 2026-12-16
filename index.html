@@ -155,6 +155,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
 .badge.pd{background:#e5f5ec;color:#1b7f48}
 .sum{display:flex;justify-content:space-between;border-top:1px solid var(--line);margin-top:2px;padding-top:12px;font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .more{display:block;width:100%;border:none;background:none;color:var(--blue);font-size:14px;font-weight:600;padding:13px 0 2px;cursor:pointer}
+.back{border:none;background:none;color:var(--blue);font-size:15px;font-weight:600;padding:6px 12px 12px 4px;margin-top:-4px;cursor:pointer}
 .sect-h{font-size:17px;font-weight:700;margin:22px 4px 10px;letter-spacing:-.01em}
 /* Doors */
 .door{border-top:1px solid #eef1f6;padding:14px 0}.door:first-child{border-top:none;padding-top:2px}.door:last-child{padding-bottom:0}
@@ -258,12 +259,21 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
     </div>
   </div>
 
+  <!-- BALANCE AND INVOICES (opened from Settings) -->
+  <div class="page" id="page-fin">
+    <div class="wrap">
+      <button class="back" onclick="go('set')">‹ Settings</button>
+      <div class="sect-h" style="margin-top:2px">Balance and invoices</div>
+      <div id="finMount"></div>
+    </div>
+  </div>
+
   <!-- SETTINGS -->
   <div class="page" id="page-set">
     <div class="wrap">
-      <div id="finMount"></div>
+      <div id="finLink"></div>
       <div class="card">
-        <h2>Profile</h2>
+        <h2>Account</h2>
         <div id="acctInfo"></div>
       </div>
       <div class="card">
@@ -287,7 +297,7 @@ small.hint{display:block;font-size:11.5px;color:var(--muted);margin-top:5px;line
     <button class="tab" data-pg="log" onclick="go('log')"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M9 8h7M9 12h5"/></svg></span><span class="lb">Logbook</span></button>
     <button class="tab" data-pg="fleet" onclick="go('fleet')"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M21 15.5v-2l-8-5V4a1.5 1.5 0 0 0-3 0v4.5l-8 5v2l8-2.5V18l-2.5 2v1.5L11.5 20l4 1.5V20L13 18v-5z"/></svg></span><span class="lb">Fleet</span></button>
     <button class="tab hidden" id="tabDoor" data-pg="door" onclick="go('door');loadDoors()"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17M14.5 12v1"/></svg></span><span class="lb">Doors</span></button>
-    <button class="tab" data-pg="set" onclick="go('set');loadFinance()"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.6-4 3.6-6 7.5-6s6.9 2 7.5 6"/></svg></span><span class="lb">Account</span></button>
+    <button class="tab" data-pg="set" onclick="go('set');loadFinance()"><span class="ic"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span><span class="lb">Settings</span></button>
   </div>
 </div>
 
@@ -545,7 +555,7 @@ async function doSync(silent){
     await loadReservations();
     await loadLogbook();
     DB.lastSync = Date.now(); setOnline(true); save(); renderAll(); loadDoors(); loadFinance();
-    if(!silent) toast(LAST_ERR?"Synced, with a warning — see Account":"Synced with AeroPlus");
+    if(!silent) toast(LAST_ERR?"Synced, with a warning — see Settings":"Synced with AeroPlus");
   }catch(e){
     LAST_ERR = (isNetErr(e)?"No connection to the server":"Server: "+e.message)+" ("+timeStr(new Date())+")";
     setOnline(!isNetErr(e) && ONLINE); save(); renderAll();
@@ -667,7 +677,7 @@ let EDIT_RES = null;
 function go(pg){
   document.querySelectorAll(".page").forEach(p=>p.classList.remove("on"));
   document.getElementById("page-"+pg).classList.add("on");
-  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on", t.dataset.pg===pg));
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on", t.dataset.pg===(pg==="fin"?"set":pg)));
   document.getElementById("fab").style.display=(pg==="cal"||pg==="log")?"flex":"none";
   window.scrollTo(0,0);
 }
@@ -1343,7 +1353,10 @@ function invBadge(v){
 }
 function renderFinance(){
   if(DB.user&&DB.demo&&!FIN) FIN=demoFinance();
-  const el=document.getElementById("finMount"); if(!FIN){ el.innerHTML=""; return; }
+  const el=document.getElementById("finMount"), link=document.getElementById("finLink");
+  if(!FIN){ el.innerHTML=link.innerHTML=""; if(document.getElementById("page-fin").classList.contains("on")) go("set"); return; }
+  link.innerHTML=`<div class="card" style="padding-top:6px;padding-bottom:6px"><div class="row" role="button" onclick="go('fin')"><div class="meta"><div class="t1">Balance and invoices</div>
+    <div class="t2">${FIN.showBalance&&FIN.toPay!=null?(FIN.toPay>0.004?money(FIN.toPay)+" to pay":FIN.toPay<-0.004?money(-FIN.toPay)+" in credit":"Everything is paid"):"Your invoices and items to be invoiced"}</div></div><div class="rt" style="font-size:22px">›</div></div></div>`;
   const items=FIN_ALL.items?FIN.items:FIN.items.slice(0,4), invs=FIN_ALL.inv?FIN.invoices:FIN.invoices.slice(0,4);
   const p=FIN.toPay, open=FIN.invoices.filter(v=>v.status==="open").length;
   const more=(k,n)=>`<button class="more" onclick="FIN_ALL.${k}=!FIN_ALL.${k};renderFinance()">${FIN_ALL[k]?"Show less":"Show all "+n}</button>`;
@@ -1357,10 +1370,8 @@ function renderFinance(){
     <div class="card"><h2>Invoices <span class="sect-tag">${FIN.invoices.length||""}</span></h2>
       ${invs.length?invs.map(v=>`<div class="row" role="button" onclick="viewInvoice(${v.id})"><div class="meta"><div class="t1">${esc(v.number||"Invoice")}${invBadge(v)}</div><div class="t2">${v.date?fmtDate(v.date):""}</div></div><div class="rt amt">${money(v.amount)}</div></div>`).join("")
         :'<div class="empty-state">No invoices yet.</div>'}
-      ${FIN.invoices.length>4?more("inv",FIN.invoices.length):""}</div>
-    <div class="sect-h" id="setHead">Settings</div>`;
+      ${FIN.invoices.length>4?more("inv",FIN.invoices.length):""}</div>`;
 }
-function openSettings(){ go("set"); loadFinance(); const h=document.getElementById("setHead"); if(h) window.scrollTo(0,h.getBoundingClientRect().top+window.scrollY-document.querySelector(".hdr").offsetHeight-6); }
 async function viewInvoice(id){
   const v=FIN&&FIN.invoices.find(x=>x.id===id); if(!v) return; PDF_FILE=null;
   sheet(`<h3>Invoice ${esc(v.number)}</h3><div class="card" style="margin-top:12px">
@@ -1428,7 +1439,7 @@ function toggleMenu(){ const m=document.getElementById("menuMount");
   if(m.innerHTML){ m.innerHTML=""; return; }
   m.innerHTML=`<div class="menu-bg" onclick="toggleMenu()"></div><div class="menu-drop">
     <button class="menu-item" onclick="toggleMenu();syncNow()">↻ Sync now</button>
-    <button class="menu-item" onclick="toggleMenu();openSettings()">⚙︎ Settings</button>
+    <button class="menu-item" onclick="toggleMenu();go('set');loadFinance()">⚙︎ Settings</button>
     <button class="menu-item" onclick="toggleMenu();logout()">⎋ Sign out</button></div>`;
 }
 function sheet(html){ document.getElementById("sheetMount").innerHTML=`<div class="sheet-bg" onclick="if(event.target===this)closeSheet()"><div class="sheet"><div class="grab"></div><button class="sheet-x" aria-label="Close" onclick="closeSheet()">×</button>${html}</div></div>`; }
